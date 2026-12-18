@@ -17,11 +17,16 @@ import { wonToManwon } from "@/components/stats/fee/feeFormat";
 import ProcedureSelectModal from "./ProcedureSelectModal";
 import FeePlanActionConfirmModal, { type FeePlanAction } from "./FeePlanActionConfirmModal";
 
-// 총 수임료 입력값(만원)이 이 값을 넘으면 오타(0 개수 실수 등) 가능성을 사용자에게 한 번 확인시킨다.
-const LARGE_TOTAL_AMOUNT_MANWON_THRESHOLD = 5_000;
+// 총 수임료 입력값(원)이 이 값을 넘으면 오타(0 개수 실수 등) 가능성을 사용자에게 한 번 확인시킨다.
+const LARGE_TOTAL_AMOUNT_WON_THRESHOLD = 50_000_000;
 
-function manwonToWon(manwon: number): number {
-  return manwon * 10_000;
+/** 숫자만 담긴 입력값을 콤마 구분 표시용 문자열로 변환 */
+function formatDigitsWithComma(digits: string): string {
+  return digits ? Number(digits).toLocaleString("ko-KR") : "";
+}
+
+function extractDigits(value: string): string {
+  return value.replace(/\D/g, "").replace(/^0+(?=\d)/, "");
 }
 
 type Props = {
@@ -40,6 +45,8 @@ type FormState = {
   totalAmount: string;
   paymentType: FeePaymentType;
   installmentCount: string;
+  /** 원(숫자만). 비어 있으면 균등 분할 */
+  firstInstallmentAmount: string;
   firstPaymentDate: Date | null;
   note: string;
 };
@@ -48,9 +55,45 @@ const EMPTY_FORM: FormState = {
   totalAmount: "",
   paymentType: "installment",
   installmentCount: "12",
+  firstInstallmentAmount: "",
   firstPaymentDate: null,
   note: "",
 };
+
+function toFormState(plan: FeePlan): FormState {
+  return {
+    totalAmount: String(plan.totalAmount),
+    paymentType: plan.paymentType,
+    installmentCount: String(plan.installmentCount),
+    firstInstallmentAmount: plan.firstInstallmentAmount
+      ? String(plan.firstInstallmentAmount)
+      : "",
+    firstPaymentDate: parseApiDate(plan.firstPaymentDate),
+    note: plan.note ?? "",
+  };
+}
+
+/** 1회차 금액을 따로 지정했을 때 2회차부터의 월 납부액 안내 문구 (원 기준, 백엔드와 동일하게 나머지는 마지막 회차에 합산) */
+function buildRemainingInstallmentHint(form: FormState): string | null {
+  const totalAmount = Number(form.totalAmount);
+  const installmentCount = Number(form.installmentCount);
+  const firstInstallmentAmount = Number(form.firstInstallmentAmount);
+  if (!form.firstInstallmentAmount || !firstInstallmentAmount) return null;
+  if (!Number.isInteger(installmentCount) || installmentCount < 2) return null;
+  const remainingAmount = totalAmount - firstInstallmentAmount;
+  if (remainingAmount <= 0) return null;
+  const remainingCount = installmentCount - 1;
+  const baseAmount = Math.floor(remainingAmount / remainingCount);
+  const lastAmount = remainingAmount - baseAmount * (remainingCount - 1);
+  const firstLabel = `1회차 ${formatAmount(firstInstallmentAmount)}원`;
+  if (remainingCount === 1) return `${firstLabel} · 2회차 ${formatAmount(lastAmount)}원`;
+  if (baseAmount === lastAmount) {
+    return `${firstLabel} · 2~${installmentCount}회차 각 ${formatAmount(baseAmount)}원`;
+  }
+  const middleRange =
+    remainingCount === 2 ? "2회차" : `2~${installmentCount - 1}회차 각`;
+  return `${firstLabel} · ${middleRange} ${formatAmount(baseAmount)}원 · ${installmentCount}회차 ${formatAmount(lastAmount)}원`;
+}
 
 function parseApiDate(value: string | null | undefined): Date | null {
   if (!value) return null;
@@ -190,6 +233,7 @@ export default function FeePaymentInfoModal({
   onChanged,
 }: Props) {
   const firstPaymentDateInputId = useId();
+  const firstInstallmentAmountInputId = useId();
   const [currentPlan, setCurrentPlan] = useState<FeePlan | null>(feePlan);
   const [editingConditions, setEditingConditions] = useState(!feePlan);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -206,17 +250,7 @@ export default function FeePaymentInfoModal({
     setEditingConditions(!feePlan);
     setEditingInstallmentId(null);
     setPaymentDate(null);
-    setForm(
-      feePlan
-        ? {
-            totalAmount: String(wonToManwon(feePlan.totalAmount)),
-            paymentType: feePlan.paymentType,
-            installmentCount: String(feePlan.installmentCount),
-            firstPaymentDate: parseApiDate(feePlan.firstPaymentDate),
-            note: feePlan.note ?? "",
-          }
-        : EMPTY_FORM
-    );
+    setForm(feePlan ? toFormState(feePlan) : EMPTY_FORM);
   }, [open, feePlan]);
 
   const paidInstallments = useMemo(
@@ -245,13 +279,7 @@ export default function FeePaymentInfoModal({
 
   const openConditionEditor = () => {
     if (!currentPlan || submitting) return;
-    setForm({
-      totalAmount: String(wonToManwon(currentPlan.totalAmount)),
-      paymentType: currentPlan.paymentType,
-      installmentCount: String(currentPlan.installmentCount),
-      firstPaymentDate: parseApiDate(currentPlan.firstPaymentDate),
-      note: currentPlan.note ?? "",
-    });
+    setForm(toFormState(currentPlan));
     setEditingConditions(true);
   };
 
@@ -259,11 +287,15 @@ export default function FeePaymentInfoModal({
     const totalAmount = Number(form.totalAmount);
     const installmentCount =
       form.paymentType === "lump_sum" ? 1 : Number(form.installmentCount);
+    const firstInstallmentAmount =
+      form.paymentType === "installment" && form.firstInstallmentAmount
+        ? Number(form.firstInstallmentAmount)
+        : null;
 
     if (!Number.isInteger(totalAmount) || totalAmount <= 0) {
       showErrorModal({
         headline: "총 수임료를 확인해주세요.",
-        description: "총 수임료를 만원 단위의 숫자로 입력해주세요.",
+        description: "총 수임료를 원 단위의 숫자로 입력해주세요.",
         hideCancel: true,
       });
       return;
@@ -275,6 +307,28 @@ export default function FeePaymentInfoModal({
         hideCancel: true,
       });
       return;
+    }
+    if (firstInstallmentAmount !== null) {
+      if (installmentCount < 2) {
+        showErrorModal({
+          headline: "분할 횟수를 확인해주세요.",
+          description: "1회차 금액을 따로 지정하려면 분할 횟수를 2회 이상으로 입력해주세요.",
+          hideCancel: true,
+        });
+        return;
+      }
+      if (
+        !Number.isInteger(firstInstallmentAmount) ||
+        firstInstallmentAmount <= 0 ||
+        firstInstallmentAmount >= totalAmount
+      ) {
+        showErrorModal({
+          headline: "1회차 금액을 확인해주세요.",
+          description: "1회차 금액은 총 수임료보다 작은 금액으로 입력해주세요.",
+          hideCancel: true,
+        });
+        return;
+      }
     }
     if (!form.firstPaymentDate) {
       showErrorModal({
@@ -290,21 +344,22 @@ export default function FeePaymentInfoModal({
       try {
         const firstPaymentDate = toApiDate(form.firstPaymentDate!);
         const note = form.note.trim() || null;
-        const totalAmountWon = manwonToWon(totalAmount);
         const response = currentPlan
           ? await AnalysisService.updateFeePlan(analysisId, {
               projectId,
-              totalAmount: totalAmountWon,
+              totalAmount,
               paymentType: form.paymentType,
               installmentCount,
+              firstInstallmentAmount,
               firstPaymentDate,
               message: note,
             })
           : await AnalysisService.createFeePlan(analysisId, {
               projectId,
-              totalAmount: totalAmountWon,
+              totalAmount,
               paymentType: form.paymentType,
               installmentCount,
+              firstInstallmentAmount,
               firstPaymentDate,
               message: note,
             });
@@ -349,11 +404,11 @@ export default function FeePaymentInfoModal({
     };
 
     // 0을 잘못 더 입력하는 등의 실수를 걸러내기 위한 확인 단계 — 임계값을 넘으면 한 번 더 확인시킨다.
-    if (totalAmount > LARGE_TOTAL_AMOUNT_MANWON_THRESHOLD) {
+    if (totalAmount > LARGE_TOTAL_AMOUNT_WON_THRESHOLD) {
       showErrorModal({
         type: "error",
         headline: "입력하신 총 수임료를 확인해주세요.",
-        description: `총 수임료가 ${formatAmount(totalAmount)}만원으로 입력되었습니다. 금액이 맞다면 계속 진행해주세요.`,
+        description: `총 수임료가 ${formatAmount(totalAmount)}원으로 입력되었습니다. 금액이 맞다면 계속 진행해주세요.`,
         confirmText: "계속 진행",
         cancelText: "다시 확인",
         onConfirm: proceedToConfirm,
@@ -476,6 +531,7 @@ export default function FeePaymentInfoModal({
     procedureScores[0]?.procedure;
 
   const isPlanActive = currentPlan?.status === "active";
+  const remainingInstallmentHint = buildRemainingInstallmentHint(form);
   const progressPercent =
     currentPlan && currentPlan.totalAmount > 0
       ? Math.min(100, Math.max(0, (paidAmount / currentPlan.totalAmount) * 100))
@@ -550,18 +606,18 @@ export default function FeePaymentInfoModal({
                 <input
                   type="text"
                   inputMode="numeric"
-                  value={form.totalAmount}
+                  value={formatDigitsWithComma(form.totalAmount)}
                   onChange={(event) =>
                     setForm((previous) => ({
                       ...previous,
-                      totalAmount: event.target.value.replace(/\D/g, ""),
+                      totalAmount: extractDigits(event.target.value),
                     }))
                   }
                   disabled={submitting}
-                  className="h-[34px] w-full rounded-[5px] border border-neutral-30 dark:border-[#4D4D4D] bg-card dark:bg-[#1E1E1E] px-3 pr-12 text-[14px] text-foreground dark:text-[#FDFDFD] outline-none focus:border-neutral-50 dark:focus:border-[#959595] disabled:opacity-60"
+                  className="h-[34px] w-full rounded-[5px] border border-neutral-30 dark:border-[#4D4D4D] bg-card dark:bg-[#1E1E1E] px-3 pr-8 text-[14px] text-foreground dark:text-[#FDFDFD] outline-none focus:border-neutral-50 dark:focus:border-[#959595] disabled:opacity-60"
                 />
                 <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] text-neutral-60 dark:text-[#B9B9B9]">
-                  만원
+                  원
                 </span>
               </div>
 
@@ -628,6 +684,41 @@ export default function FeePaymentInfoModal({
                   </div>
                 </div>
               </div>
+
+              {form.paymentType === "installment" ? (
+                <div className="mt-5 md:mt-6">
+                  <label
+                    htmlFor={firstInstallmentAmountInputId}
+                    className="block text-[14px] font-medium text-neutral-60 dark:text-[#B9B9B9]"
+                  >
+                    1회차 금액 (선택)
+                  </label>
+                  <div className="relative mt-2 md:w-[186px]">
+                    <input
+                      id={firstInstallmentAmountInputId}
+                      type="text"
+                      inputMode="numeric"
+                      value={formatDigitsWithComma(form.firstInstallmentAmount)}
+                      onChange={(event) =>
+                        setForm((previous) => ({
+                          ...previous,
+                          firstInstallmentAmount: extractDigits(event.target.value),
+                        }))
+                      }
+                      placeholder="균등 분할"
+                      disabled={submitting}
+                      className="h-[34px] w-full rounded-[5px] border border-neutral-30 dark:border-[#4D4D4D] bg-card dark:bg-[#1E1E1E] px-3 pr-8 text-[14px] text-foreground dark:text-[#FDFDFD] outline-none placeholder:text-neutral-50 dark:placeholder:text-[#959595] focus:border-neutral-50 dark:focus:border-[#959595] disabled:opacity-60"
+                    />
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[13px] text-neutral-60 dark:text-[#B9B9B9]">
+                      원
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-[12px] leading-[16px] text-neutral-60 dark:text-[#959595]">
+                    {remainingInstallmentHint ??
+                      "첫 달만 다른 금액을 낼 때 입력하세요. 나머지는 남은 회차에 균등 분할됩니다."}
+                  </p>
+                </div>
+              ) : null}
 
               <div className="mt-5 md:mt-6 md:w-[175px]">
                 <label htmlFor={firstPaymentDateInputId} className="block text-[14px] font-medium text-neutral-60 dark:text-[#B9B9B9]">
@@ -741,6 +832,12 @@ export default function FeePaymentInfoModal({
                 <p className="mt-3 text-[18px] font-semibold text-foreground">
                   {currentPlan.paymentType === "lump_sum" ? "일괄납부" : "분할납부"}
                 </p>
+                {currentPlan.paymentType === "installment" && currentPlan.firstInstallmentAmount ? (
+                  <p className="mt-1 text-[13px] font-medium text-neutral-60">
+                    1회차 {formatAmount(wonToManwon(currentPlan.firstInstallmentAmount))}만원 + 나머지{" "}
+                    {currentPlan.installmentCount - 1}회 분할
+                  </p>
+                ) : null}
               </div>
               <div>
                 <p className="text-[14px] font-medium text-neutral-60">납부일</p>

@@ -24,6 +24,8 @@ export type FeePlan = {
   totalAmount: number;
   paymentType: FeePaymentType;
   installmentCount: number;
+  /** 원. 1회차만 다른 금액일 때(예: 첫 달 300만원 후 나머지 분할). null이면 균등 분할 */
+  firstInstallmentAmount: number | null;
   firstPaymentDate: string;
   /** 전달사항 (선택) — API 응답에는 포함되지 않아, 마지막 저장 시 입력값을 클라이언트에서 직접 채워 넣는 값 */
   note?: string | null;
@@ -50,6 +52,8 @@ export type CreateFeePlanInput = {
   totalAmount: number;
   paymentType: FeePaymentType;
   installmentCount: number;
+  /** 원. 분할 납부에서 1회차만 다른 금액일 때. null이면 균등 분할 */
+  firstInstallmentAmount?: number | null;
   firstPaymentDate: string;
   /** 전달사항 (선택) */
   message?: string | null;
@@ -63,6 +67,8 @@ export type UpdateFeePlanInput = {
   totalAmount: number;
   paymentType: FeePaymentType;
   installmentCount: number;
+  /** 원. 분할 납부에서 1회차만 다른 금액일 때. null이면 균등 분할 */
+  firstInstallmentAmount?: number | null;
   firstPaymentDate: string;
   /** 전달사항 (선택) */
   message?: string | null;
