@@ -10,7 +10,6 @@ import { AnalysisService } from "@/services/analysis";
 import { showErrorModal } from "@/providers/ErrorFeedbackModalProvider";
 import { showConfirmModal } from "@/providers/ConfirmModalProvider";
 import LoadingSpinner from "@/components/common/LoadingSpinner";
-import AnalyzeSparkleIcon from "./AnalyzeSparkleIcon";
 import {
   canEditDiagnosisInfo,
   createEmptyDiagnosisForm,
@@ -32,10 +31,7 @@ import {
 import { FORM_STEPS } from "./steps";
 import FormSidebar from "./FormSidebar";
 import MobileFormSummaryDrawer from "./MobileFormSummaryDrawer";
-import FormMobileActionBar from "./FormMobileActionBar";
-import FormStepNavButton from "./FormStepNavButton";
-import DraftSavedCheckIcon from "./DraftSavedCheckIcon";
-import TrashOutlineIcon from "@/components/debt-relief/TrashOutlineIcon";
+import { FormDesktopActionBar, FormMobileActionBar } from "./FormActionBar";
 import AnalysisLoadingOverlayHost, {
   type AnalysisProgressHandle,
 } from "./AnalysisLoadingOverlayHost";
@@ -930,6 +926,19 @@ export default function DiagnosisFormContent({ diagnosisId }: { diagnosisId?: st
     }
   };
 
+  const actionBarProps = {
+    isFirst,
+    isLast,
+    onBack: goBack,
+    onNext: goNext,
+    onAnalyze: handleAnalyze,
+    analyzing,
+    analyzeReady: canAnalyze && incompleteSteps.length === 0,
+    onSaveDraft: handleSaveDraft,
+    savingDraft,
+    draftSaved,
+  };
+
   return (
     <div className="min-h-[calc(100vh-54px)] bg-card lg:bg-background">
       {/* ref가 항상 살아 있어야 하므로 조건부 렌더하지 않는다(active로만 제어). */}
@@ -941,12 +950,6 @@ export default function DiagnosisFormContent({ diagnosisId }: { diagnosisId?: st
         steps={FORM_STEPS}
         currentIndex={currentIndex}
         onSelectStep={goToStep}
-        onAnalyze={handleAnalyze}
-        analyzing={analyzing}
-        analyzeDisabled={!canAnalyze || incompleteSteps.length > 0}
-        onSaveDraft={handleSaveDraft}
-        savingDraft={savingDraft}
-        draftSaved={draftSaved}
         isCustomerConnected={isCustomerConnected}
         linkedCustomerName={linkedCustomerSummary?.name}
         linkedCustomerContact={linkedCustomerSummary?.contact}
@@ -1023,70 +1026,17 @@ export default function DiagnosisFormContent({ diagnosisId }: { diagnosisId?: st
           {/* 본문 — Figma 모바일: 좌우 16, 상단에서 바로 필드 시작 */}
           <div className="flex-1 min-w-0 px-6 lg:px-7 pt-4 lg:pt-8 pb-7">{renderStep()}</div>
 
-          {/* 푸터 — 데스크톱 전용, 모바일은 FormMobileActionBar(fixed)가 대신함.
-              3열 flex: 좌측 삭제 ↔ 중앙 이전/다음 ↔ 우측 분석하기 (좌우 flex-1로 중앙 정렬 유지) */}
+          {/* 푸터 — 데스크톱 전용, 모바일은 FormMobileActionBar(fixed)가 대신함 */}
           <div role="separator" className="hidden lg:block h-px bg-neutral-30 opacity-50" />
-          <div className="hidden lg:flex items-center px-7 pt-[13px] pb-3">
-            <div className="flex-1">
-              {deletableDraftId ? (
-                <button
-                  type="button"
-                  onClick={handleDeleteDraft}
-                  disabled={deletingDraft || savingDraft || analyzing}
-                  aria-label={deletingDraft ? "진단 삭제 중" : "진단 삭제"}
-                  className="inline-flex h-[34px] items-center justify-center gap-2.5 rounded-[5px] border border-neutral-30 bg-card px-3 py-1.5 text-[14px] font-semibold leading-[17px] tracking-[-0.02em] text-danger-40 whitespace-nowrap cursor-pointer hover:bg-neutral-10 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <TrashOutlineIcon />
-                  {deletingDraft ? "삭제 중" : "삭제"}
-                </button>
-              ) : null}
-            </div>
-            <div className="flex items-center gap-2">
-              <FormStepNavButton direction="prev" disabled={isFirst} onClick={goBack} />
-              <FormStepNavButton direction="next" disabled={isLast} onClick={goNext} />
-            </div>
-            <div className="flex-1 flex justify-end items-center gap-2">
-              <button
-                type="button"
-                onClick={handleSaveDraft}
-                disabled={savingDraft || analyzing}
-                aria-label={savingDraft ? "임시저장 중" : draftSaved ? "저장됨" : "임시저장"}
-                className="inline-flex h-[34px] w-[92px] items-center justify-center rounded-[5px] border border-neutral-30 bg-card px-2 text-[14px] font-semibold leading-[17px] tracking-[-0.02em] text-neutral-70 whitespace-nowrap cursor-pointer hover:bg-neutral-10 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {savingDraft ? (
-                  "저장 중"
-                ) : draftSaved ? (
-                  <span className="inline-flex items-center gap-1" aria-live="polite">
-                    <DraftSavedCheckIcon />
-                    저장됨
-                  </span>
-                ) : (
-                  "임시저장"
-                )}
-              </button>
-              <button
-                  type="button"
-                  onClick={handleAnalyze}
-                  disabled={analyzing}
-                  aria-label={analyzing ? "분석 중" : "분석하기"}
-                  className={`analyze-button ${canAnalyze && incompleteSteps.length === 0 ? "analyze-button-ready" : ""} inline-flex items-center justify-center gap-2.5 w-[96px] h-[34px] px-3 text-[14px] leading-[17px] tracking-[-0.02em] font-semibold whitespace-nowrap cursor-pointer disabled:cursor-not-allowed disabled:opacity-60`}
-                >
-                  <span className="relative z-10 flex h-[18px] w-[18px] shrink-0 items-center justify-center">
-                    <AnalyzeSparkleIcon />
-                  </span>
-                  <span className="relative z-10">{analyzing ? "분석 중" : "분석하기"}</span>
-              </button>
-            </div>
-          </div>
+          <FormDesktopActionBar
+            {...actionBarProps}
+            onDelete={deletableDraftId ? handleDeleteDraft : undefined}
+            deleting={deletingDraft}
+          />
         </section>
       </div>
 
-      <FormMobileActionBar
-        isFirst={isFirst}
-        isLast={isLast}
-        onBack={goBack}
-        onNext={goNext}
-      />
+      <FormMobileActionBar {...actionBarProps} />
 
       <AnalysisRequiredFieldsModal
         open={requiredFieldsModalOpen}
