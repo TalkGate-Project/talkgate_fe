@@ -149,14 +149,22 @@ function DragHandle({ x, y, isFinished }: { x: number; y: number; isFinished: bo
     <span className="absolute size-0" style={{ left: `${x}%`, top: `${y}%` }}>
       {isFinished ? (
         <motion.span
-          className="absolute -left-3 -top-3 size-6 rounded-full bg-secondary-40"
+          className="absolute -left-4 -top-4 size-8 rounded-full bg-secondary-40"
           initial={{ scale: 1, opacity: 0.45 }}
-          animate={{ scale: 3.4, opacity: 0 }}
+          animate={{ scale: 2.6, opacity: 0 }}
           transition={{ duration: 1.4, ease: "easeOut", repeat: 1 }}
         />
       ) : null}
-      <span className="absolute -left-3 -top-3 grid size-6 place-items-center rounded-full bg-white shadow-[0_0_0_1px_rgb(15_23_42/0.05),0_4px_14px_rgb(29_79_215/0.35)]">
-        <span className="size-2.5 rounded-full bg-secondary-60" />
+      <span className="absolute -left-4 -top-4 grid size-8 place-items-center rounded-full bg-white text-secondary-60 shadow-[0_0_0_1px_rgb(15_23_42/0.05),0_4px_14px_rgb(29_79_215/0.35)]">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+          <path
+            d="M6.5 5.5L3 9L6.5 12.5M11.5 5.5L15 9L11.5 12.5"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
       </span>
     </span>
   );
@@ -331,7 +339,7 @@ function JourneyChart({
           y={adjustedY}
           progress={progress}
           placement={labelPlacement}
-          offset={22}
+          offset={24}
           isAdjusted
           won={adjustedWon}
         />
