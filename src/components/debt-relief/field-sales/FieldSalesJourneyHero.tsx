@@ -13,9 +13,9 @@ import {
   START_X,
   type TimeMark,
 } from "./fieldSalesJourney";
-import { formatExactDebtWon, formatMonthlyWon } from "./fieldSalesMetrics";
+import { formatMonthlyWon } from "./fieldSalesMetrics";
 import { buildDebtProjection, readBalance, type DebtProjection } from "./fieldSalesProjection";
-import { buildJourneySummary } from "./fieldSalesSummary";
+import { buildJourneySummary, type ReductionLabel } from "./fieldSalesSummary";
 
 const DROP_SECONDS = 1;
 const SWEEP_SECONDS = 3;
@@ -172,12 +172,14 @@ function DragHandle({ x, y, isFinished }: { x: number; y: number; isFinished: bo
 
 function JourneyChart({
   projection,
+  reduction,
   drop,
   month,
   isPlayed,
   onSelect,
 }: {
   projection: DebtProjection;
+  reduction: ReductionLabel;
   drop: number;
   month: number;
   isPlayed: boolean;
@@ -196,12 +198,12 @@ function JourneyChart({
     dropY,
     dropWon,
     hasDropLabel,
+    hasDropDetail,
     adjustedPath,
     adjustedAreaPath,
     unadjustedPath,
   } = buildJourneyGeometry(projection, drop);
 
-  const isDropped = drop === 1;
   const progress = month / months;
   const headX = toX(month);
   const adjustedY = month === 0 ? dropY : toY(readBalance(adjusted, month));
@@ -212,12 +214,14 @@ function JourneyChart({
   const unadjustedWon = unadjusted ? readBalance(unadjusted, month) : null;
   const labelPlacement = adjustedY > LABEL_FLIP_Y ? "above" : "below";
   // 감면 글자는 금액 라벨이 지나가는 앞쪽 구간에서 겹치므로 숨긴다. 좁은 화면일수록 그 구간이 길다.
+  // 처음 재생할 때는 "지금"에서 잠깐 보였다 사라지지 않도록, 그 구간을 지난 뒤 한 번만 나타나게 한다.
+  const isClearAtStart = isPlayed && month === 0 && labelPlacement === "below";
   const dropLabelVisibility =
-    !isDropped || (progress < 0.3 && !(month === 0 && labelPlacement === "below"))
-      ? "opacity-0"
-      : progress > 0 && progress < 0.9
+    isClearAtStart || progress >= 0.9
+      ? ""
+      : progress >= 0.3
         ? "opacity-0 md:opacity-100"
-        : "";
+        : "opacity-0";
   const roundedMonth = Math.round(month);
 
   return (
@@ -300,10 +304,15 @@ function JourneyChart({
             top: `${(principalY + adjustedStartY) / 2}%`,
           }}
         >
-          원금 감면
+          {reduction.caption}
           <span className="block text-[17px] font-bold leading-6 tracking-[-0.03em] tabular-nums text-secondary-60 md:text-[24px] md:leading-8 dark:text-secondary-20">
-            −{formatExactDebtWon(dropWon)}
+            {reduction.amount}
           </span>
+          {hasDropDetail && reduction.detail ? (
+            <span className="block text-[12px] font-normal leading-5 tabular-nums md:text-[14px] md:leading-6">
+              {reduction.detail}
+            </span>
+          ) : null}
         </p>
       ) : null}
 
@@ -423,7 +432,12 @@ export default function FieldSalesJourneyHero({
   const { months } = projection;
   const { drop, month, isPlayed, selectMonth, glideToMonth } = useJourney(months);
   const marks = useMemo(() => listTimeMarks(months), [months]);
-  const { caption, endLabel, facts, note } = buildJourneySummary(main, repayment, projection);
+  const { caption, endLabel, facts, reduction, note } = buildJourneySummary(
+    analysis,
+    main,
+    repayment,
+    projection
+  );
 
   return (
     <>
@@ -445,6 +459,7 @@ export default function FieldSalesJourneyHero({
       <div className="mt-16 md:mt-[76px]">
         <JourneyChart
           projection={projection}
+          reduction={reduction}
           drop={drop}
           month={month}
           isPlayed={isPlayed}

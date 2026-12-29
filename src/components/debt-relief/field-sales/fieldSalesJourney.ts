@@ -11,6 +11,7 @@ const TOP_Y = 6;
 const BOTTOM_Y = 98;
 /** 위아래 간격이 이보다 얇으면(%) 그 사이에 글자를 넣을 자리가 없다 */
 const MIN_LABEL_HEIGHT = 19;
+const MIN_DETAILED_LABEL_HEIGHT = 28;
 /** 시점 표시는 가운데에 최대 4개, 완료 시점과는 글자가 겹치지 않을 만큼 띄운다 */
 const MAX_YEAR_MARKS = 4;
 const YEAR_STEPS = [1, 2, 3, 5];
@@ -72,6 +73,7 @@ export function buildJourneyGeometry(
   const toFlatStartPath = (balances: number[]) =>
     `M0 ${principalY} L${startX - 0.05 * width} ${principalY} Q${startX} ${principalY} ${toX(bendMonth)} ${toY(balances[bendMonth])} ${toPath(balances, bendMonth)}`;
 
+  const dropHeight = ((adjustedStartY - principalY) / height) * 100;
   const isAdjustedComplete = drop === 1 || dropWon <= 0;
   const adjustedPath =
     dropWon > 0
@@ -88,7 +90,8 @@ export function buildJourneyGeometry(
     adjustedStartY,
     dropY,
     dropWon,
-    hasDropLabel: dropWon > 0 && ((adjustedStartY - principalY) / height) * 100 >= MIN_LABEL_HEIGHT,
+    hasDropLabel: dropWon > 0 && dropHeight >= MIN_LABEL_HEIGHT,
+    hasDropDetail: dropHeight >= MIN_DETAILED_LABEL_HEIGHT,
     adjustedPath,
     adjustedAreaPath: `${adjustedPath} L${isAdjustedComplete ? endX : startX} ${bottomY} L0 ${bottomY} Z`,
     unadjustedPath: unadjusted ? toFlatStartPath(unadjusted) : null,

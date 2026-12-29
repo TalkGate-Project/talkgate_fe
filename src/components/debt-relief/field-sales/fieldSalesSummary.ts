@@ -60,16 +60,38 @@ export function buildHeroSummary(main: FieldSalesProcedure): HeroSummary {
   return { caption: `${procedureLabel} 예상 월 변제액`, headline: "산정 불가", facts: [] };
 }
 
+/** 그래프에서 선이 내려앉는 자리에 적는 감면액. detail은 이자를 합쳤을 때의 내역 */
+export type ReductionLabel = { caption: string; amount: string; detail: string | null };
+
+function buildReductionLabel({ reducedWon, interestWon }: DebtChange): ReductionLabel {
+  const amount = `−${formatExactDebtWon(reducedWon)}`;
+  if (interestWon === 0) return { caption: "원금 감면", amount, detail: null };
+  return {
+    caption: "이자 포함 감면",
+    amount,
+    detail: `원금 ${formatExactDebtWon(reducedWon - interestWon)} + 이자 ${formatExactDebtWon(interestWon)}`,
+  };
+}
+
 /** 변제 계획이 있는 절차의 첫 카드. "매달 N원이면 {endLabel}에 끝나요"와 그 아래 숫자들 */
 export function buildJourneySummary(
+  analysis: AnalysisFieldSales,
   main: FieldSalesProcedure,
   repayment: FieldSalesRepayment,
   projection: DebtProjection
-): { caption: string; endLabel: string; facts: FactRow[]; note: string | null } {
+): {
+  caption: string;
+  endLabel: string;
+  facts: FactRow[];
+  reduction: ReductionLabel;
+  note: string | null;
+} {
   const { periodMonths, totalPayment, expectedExemption, principal, isOutdated } = repayment;
   const comparisonNote = projection.unadjusted
     ? `기존: 같은 금액을 연 ${projection.interestRate}%로 갚을 때 남는 금액 예상치`
     : null;
+  const interestNote = resolveInterest(analysis, main.procedure, repayment)?.basis ?? null;
+  const notes = [comparisonNote, interestNote].filter((note) => note !== null);
   return {
     caption: `${RECOMMENDED_PROCEDURE_LABEL[main.procedure]} 예상 계획`,
     endLabel: formatKoreanYearMonth(addMonths(new Date(), periodMonths)),
@@ -80,7 +102,8 @@ export function buildJourneySummary(
       { label: "총 변제액", value: formatExactDebtWon(totalPayment) },
       { label: "변제 기간", value: `${periodMonths}개월` },
     ],
-    note: isOutdated ? OUTDATED_PLAN_NOTICE : comparisonNote,
+    reduction: buildReductionLabel(buildDebtChange(analysis, main.procedure, repayment)),
+    note: isOutdated ? OUTDATED_PLAN_NOTICE : notes.join(" · ") || null,
   };
 }
 
@@ -223,6 +246,8 @@ function resolveInterest(
 export type DebtChange = {
   headline: string;
   beforeWon: number;
+  /** 조정 전 금액에 들어 있는 이자. 이자를 넣지 않았으면 0 */
+  interestWon: number;
   reducedWon: number;
   afterWon: number;
   /** 조정 전 금액을 이루는 항목 (원금, 이자) */
@@ -260,6 +285,7 @@ export function buildDebtChange(
         ? `${interest ? interestPrefix : ""}${formatExactDebtWon(reducedWon)} 줄어요`
         : "감면 없이 나눠 갚아요",
     beforeWon: principalWon + interestWon,
+    interestWon,
     reducedWon,
     afterWon,
     beforeRows: [

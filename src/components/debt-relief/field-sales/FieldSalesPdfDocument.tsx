@@ -38,6 +38,7 @@ import {
   buildDebtChange,
   buildHeroSummary,
   buildJourneySummary,
+  type ReductionLabel,
   buildMonthlyComparison,
   buildPlanRows,
   buildProcedureFacts,
@@ -316,12 +317,19 @@ function HeroFacts({ facts }: { facts: FactRow[] }) {
 }
 
 /** 화면의 첫 카드 그래프를 재생이 끝난 "완료" 시점의 모습으로 그린다. */
-function JourneyChart({ projection }: { projection: DebtProjection }) {
+function JourneyChart({
+  projection,
+  reduction,
+}: {
+  projection: DebtProjection;
+  reduction: ReductionLabel;
+}) {
   const { months, adjusted, unadjusted } = projection;
   const geometry = buildJourneyGeometry(projection, 1, CHART);
-  const { toX, toY, startX, endX, bottomY, principalY, adjustedStartY, dropWon } = geometry;
+  const { toX, toY, startX, endX, bottomY, principalY, adjustedStartY } = geometry;
   const adjustedEndY = toY(adjusted[months]);
   const unadjustedEndY = unadjusted ? toY(unadjusted[months]) : null;
+  const dropDetail = geometry.hasDropDetail ? reduction.detail : null;
   const pillRight = CHART.width - endX - 9;
 
   return (
@@ -391,11 +399,15 @@ function JourneyChart({ projection }: { projection: DebtProjection }) {
           <View
             style={[
               styles.dropLabel,
-              { left: startX + 9, top: (principalY + adjustedStartY) / 2 - 16 },
+              {
+                left: startX + 9,
+                top: (principalY + adjustedStartY) / 2 - (dropDetail ? 22 : 16),
+              },
             ]}
           >
-            <Text style={styles.dropCaption}>원금 감면</Text>
-            <Text style={styles.dropAmount}>−{formatExactDebtWon(dropWon)}</Text>
+            <Text style={styles.dropCaption}>{reduction.caption}</Text>
+            <Text style={styles.dropAmount}>{reduction.amount}</Text>
+            {dropDetail ? <Text style={styles.dropCaption}>{dropDetail}</Text> : null}
           </View>
         ) : null}
         {unadjusted && unadjustedEndY !== null ? (
@@ -442,7 +454,12 @@ function JourneyCard({
   repayment: FieldSalesRepayment;
 }) {
   const projection = buildDebtProjection(analysis, repayment);
-  const { caption, endLabel, facts, note } = buildJourneySummary(main, repayment, projection);
+  const { caption, endLabel, facts, reduction, note } = buildJourneySummary(
+    analysis,
+    main,
+    repayment,
+    projection,
+  );
   return (
     <View style={styles.card} wrap={false}>
       <Text style={styles.caption}>
@@ -452,7 +469,7 @@ function JourneyCard({
         매달 {formatMonthlyWon(repayment.monthlyPayment)}이면{" "}
         <Text style={styles.accentText}>{endLabel}</Text>에 끝나요
       </Text>
-      <JourneyChart projection={projection} />
+      <JourneyChart projection={projection} reduction={reduction} />
       <HeroFacts facts={facts} />
       {note ? <Text style={styles.note}>{note}</Text> : null}
     </View>
