@@ -11,12 +11,15 @@ import { showErrorModal } from "@/providers/ErrorFeedbackModalProvider";
 interface ApiKeyHistoryViewProps {
   apiKey: ApiKey;
   projectId: string;
+  /** 협력업체 필터는 데이터 제공자 프로젝트에만 의미가 있다 */
+  isDataProvider: boolean;
   onBack: () => void;
 }
 
 export default function ApiKeyHistoryView({
   apiKey,
   projectId,
+  isDataProvider,
   onBack,
 }: ApiKeyHistoryViewProps) {
   const [historyItems, setHistoryItems] = useState<ApiKeyCustomerHistoryItem[]>([]);
@@ -34,7 +37,7 @@ export default function ApiKeyHistoryView({
 
   // 협력업체 목록 조회 (승인된 것만)
   const fetchPartners = useCallback(async () => {
-    if (!projectId) return;
+    if (!projectId || !isDataProvider) return;
     try {
       const headers = { "x-project-id": projectId };
       const res = await ProjectPartnersService.list(
@@ -48,7 +51,7 @@ export default function ApiKeyHistoryView({
     } catch {
       setPartners([]);
     }
-  }, [projectId]);
+  }, [projectId, isDataProvider]);
 
   const fetchHistory = useCallback(async () => {
     if (!projectId || !apiKey.id) return;
@@ -156,70 +159,72 @@ export default function ApiKeyHistoryView({
       <div className="w-full h-[1px] bg-neutral-30 opacity-70"></div>
 
       {/* 협력업체별 필터 뱃지 */}
-      <div className="relative px-4 md:px-7 mt-4 md:mt-7 mb-2">
-        <div
-          className={`flex flex-wrap items-center gap-2 pr-8 md:pr-0 transition-[height] duration-200 overflow-hidden ${
-            !isFilterExpanded ? "h-[30px] md:h-auto" : "h-auto"
-          }`}
-        >
-          <button
-            type="button"
-            onClick={() => handleFilterClick(null)}
-            className={`cursor-pointer inline-flex items-center justify-center py-1 px-3 h-[30px] md:h-[22px] rounded-[30px] text-[13px] md:text-[12px] font-medium leading-[14px] transition-colors opacity-80 ${
-              selectedProjectPartnerId === null
-                ? "bg-secondary-10 dark:bg-secondary-20/40 text-secondary-40 dark:text-secondary-20"
-                : "bg-[#E2E2E2] dark:bg-neutral-30 text-[#595959] dark:text-neutral-60 hover:bg-neutral-40 dark:hover:bg-neutral-25"
+      {isDataProvider && (
+        <div className="relative px-4 md:px-7 mt-4 md:mt-7 mb-2">
+          <div
+            className={`flex flex-wrap items-center gap-2 pr-8 md:pr-0 transition-[height] duration-200 overflow-hidden ${
+              !isFilterExpanded ? "h-[30px] md:h-auto" : "h-auto"
             }`}
           >
-            전체
-          </button>
-          {partners.map((partner) => {
-            const isSelected = selectedProjectPartnerId === partner.id;
-            return (
-              <button
-                key={partner.id}
-                type="button"
-                onClick={() => handleFilterClick(partner.id)}
-                className={`cursor-pointer inline-flex items-center justify-center py-1 px-3 h-[30px] md:h-[22px] rounded-[30px] text-[13px] md:text-[12px] font-medium leading-[14px] transition-colors truncate max-w-[200px] opacity-80 ${
-                  isSelected
-                    ? "bg-secondary-10 dark:bg-secondary-20/40 text-secondary-40 dark:text-secondary-20"
-                    : "bg-[#E2E2E2] dark:bg-neutral-30 text-[#595959] dark:text-neutral-60 hover:bg-neutral-40 dark:hover:bg-neutral-25"
-                }`}
-              >
-                {partner.partnerProjectName}
-              </button>
-            );
-          })}
-        </div>
+            <button
+              type="button"
+              onClick={() => handleFilterClick(null)}
+              className={`cursor-pointer inline-flex items-center justify-center py-1 px-3 h-[30px] md:h-[22px] rounded-[30px] text-[13px] md:text-[12px] font-medium leading-[14px] transition-colors opacity-80 ${
+                selectedProjectPartnerId === null
+                  ? "bg-secondary-10 dark:bg-secondary-20/40 text-secondary-40 dark:text-secondary-20"
+                  : "bg-[#E2E2E2] dark:bg-neutral-30 text-[#595959] dark:text-neutral-60 hover:bg-neutral-40 dark:hover:bg-neutral-25"
+              }`}
+            >
+              전체
+            </button>
+            {partners.map((partner) => {
+              const isSelected = selectedProjectPartnerId === partner.id;
+              return (
+                <button
+                  key={partner.id}
+                  type="button"
+                  onClick={() => handleFilterClick(partner.id)}
+                  className={`cursor-pointer inline-flex items-center justify-center py-1 px-3 h-[30px] md:h-[22px] rounded-[30px] text-[13px] md:text-[12px] font-medium leading-[14px] transition-colors truncate max-w-[200px] opacity-80 ${
+                    isSelected
+                      ? "bg-secondary-10 dark:bg-secondary-20/40 text-secondary-40 dark:text-secondary-20"
+                      : "bg-[#E2E2E2] dark:bg-neutral-30 text-[#595959] dark:text-neutral-60 hover:bg-neutral-40 dark:hover:bg-neutral-25"
+                  }`}
+                >
+                  {partner.partnerProjectName}
+                </button>
+              );
+            })}
+          </div>
 
-        {/* Mobile Filter Toggle Button */}
-        <button
-          type="button"
-          onClick={() => setIsFilterExpanded(!isFilterExpanded)}
-          className="md:hidden absolute right-4 top-1 w-6 h-6 flex items-center justify-center cursor-pointer"
-          aria-label={isFilterExpanded ? "필터 접기" : "필터 펼치기"}
-        >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 20 20"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            className={`transition-transform duration-200 ${isFilterExpanded ? "rotate-180" : ""}`}
+          {/* Mobile Filter Toggle Button */}
+          <button
+            type="button"
+            onClick={() => setIsFilterExpanded(!isFilterExpanded)}
+            className="md:hidden absolute right-4 top-1 w-6 h-6 flex items-center justify-center cursor-pointer"
+            aria-label={isFilterExpanded ? "필터 접기" : "필터 펼치기"}
           >
-            <path
-              d="M15.8346 7.5L10.0013 13.3333L4.16797 7.5"
-              stroke="#B0B0B0"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-      </div>
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 20 20"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              className={`transition-transform duration-200 ${isFilterExpanded ? "rotate-180" : ""}`}
+            >
+              <path
+                d="M15.8346 7.5L10.0013 13.3333L4.16797 7.5"
+                stroke="#B0B0B0"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
+      )}
 
       {/* Table */}
-      <div className="px-4 md:px-7 pt-2">
+      <div className={`px-4 md:px-7 ${isDataProvider ? "pt-2" : "pt-4 md:pt-7"}`}>
         {/* Table Header */}
         <div className="grid grid-cols-[1.8fr_0.8fr_0.8fr_24px] md:grid-cols-[2fr_1fr_1fr_40px] gap-2 md:gap-4 px-4 py-3 bg-neutral-10 dark:bg-neutral-20 rounded-[8px] md:rounded-b-none">
           <span className="text-[13px] md:text-[14px] font-medium text-neutral-60 truncate">고객ID</span>
