@@ -41,7 +41,7 @@ export default function ConditionalHeader() {
 
   if (isAuthRoute) return null;
 
-  // 간편 보기는 고객과 함께 보므로 내부 메뉴·알림이 있는 헤더를 숨긴다.
+  // 영업용 보기는 고객과 함께 보므로 내부 메뉴·알림이 있는 헤더를 숨긴다.
   if (/^\/debt-relief\/[^/]+\/summary\/?$/.test(pathname)) return null;
 
   const isProjectsRoot = pathname === "/projects";

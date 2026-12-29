@@ -1,11 +1,17 @@
+import { motion } from "framer-motion";
 import { RECOMMENDED_PROCEDURE_LABEL } from "@/types/debtRelief";
 import type { FieldSalesProcedure } from "@/types/analysisFieldSales";
+import { RISE_VARIANTS, SectionCard } from "./FieldSalesMotion";
 import { buildProcedureFacts, listMainStrengths } from "./fieldSalesSummary";
 
 function CheckIcon() {
   return (
     <svg width="20" height="20" viewBox="0 0 20 20" fill="none" className="shrink-0" aria-hidden>
-      <path
+      <motion.path
+        variants={{
+          hidden: { pathLength: 0 },
+          visible: { pathLength: 1, transition: { duration: 0.45, delay: 0.35 } },
+        }}
         d="M4.5 10.5L8.5 14.5L15.5 6"
         stroke="currentColor"
         strokeWidth="2.2"
@@ -54,51 +60,58 @@ export default function FieldSalesProcedureComparison({
   const others = procedures.filter((item) => item.procedure !== main.procedure);
   if (others.length === 0) return null;
 
-  const [headline, ...details] = listMainStrengths(main, others);
+  const strengths = listMainStrengths(main, others);
 
   return (
-    <section className="rounded-[24px] bg-card p-6 md:p-8">
-      <p className="text-[15px] font-medium leading-6 text-neutral-60">절차 비교</p>
-      <h2 className="mt-0.5 break-keep text-[22px] font-bold leading-8 tracking-[-0.03em] text-foreground md:text-[26px] md:leading-9">
-        {headline ? (
-          <>
-            {RECOMMENDED_PROCEDURE_LABEL[main.procedure]}은
-            <br />
-            {headline}
-          </>
-        ) : (
-          "절차별 조건을 비교해 보세요"
-        )}
+    <SectionCard>
+      <h2 className="text-[22px] font-bold leading-8 tracking-[-0.03em] text-foreground md:text-[26px] md:leading-9">
+        절차 비교
       </h2>
 
-      <article className="mt-6 rounded-[20px] border-2 border-secondary-60 bg-background p-5 dark:border-secondary-40 md:p-6">
+      <motion.article
+        variants={RISE_VARIANTS}
+        className="relative mt-6 overflow-hidden rounded-[20px] border-2 border-secondary-60 bg-background p-5 shadow-[0_16px_40px_-16px_rgb(37_99_235/0.45)] dark:border-secondary-40 md:p-6"
+      >
+        <motion.div
+          className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-12 bg-linear-to-r from-transparent via-[rgb(77_130_243/0.2)] to-transparent"
+          variants={{
+            hidden: { x: "-130%" },
+            visible: { x: "330%", transition: { duration: 1.4, delay: 0.5, ease: "easeInOut" } },
+          }}
+          aria-hidden
+        />
         <ProcedureHeading item={main} />
         <ProcedureFacts item={main} />
-        {details.length > 0 ? (
+        {strengths.length > 0 ? (
           <ul className="mt-5 flex flex-col gap-2 border-t border-neutral-30 pt-4">
-            {details.map((detail) => (
-              <li
-                key={detail}
+            {strengths.map((strength) => (
+              <motion.li
+                key={strength}
+                variants={RISE_VARIANTS}
                 className="flex items-start gap-2 text-secondary-60 dark:text-secondary-20"
               >
                 <CheckIcon />
                 <span className="break-keep text-[15px] font-semibold leading-5 text-foreground">
-                  {detail}
+                  {strength}
                 </span>
-              </li>
+              </motion.li>
             ))}
           </ul>
         ) : null}
-      </article>
+      </motion.article>
 
       <ul className="mt-2 px-5 md:px-6">
         {others.map((item) => (
-          <li key={item.procedure} className="border-b border-neutral-20 py-5 last:border-b-0 last:pb-0">
+          <motion.li
+            key={item.procedure}
+            variants={RISE_VARIANTS}
+            className="border-b border-neutral-20 py-5 last:border-b-0 last:pb-0"
+          >
             <ProcedureHeading item={item} />
             <ProcedureFacts item={item} />
-          </li>
+          </motion.li>
         ))}
       </ul>
-    </section>
+    </SectionCard>
   );
 }

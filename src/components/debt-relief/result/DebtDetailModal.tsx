@@ -30,6 +30,8 @@ type Props = {
   detail: DiagnosisDetail;
   projectId: string;
   onApplied: () => void | Promise<void>;
+  /** 「값만 저장」이 이 화면에서 무엇을 바꾸는지에 대한 안내 */
+  saveOnlyDescription?: string;
 };
 
 function CloseIcon() {
@@ -61,6 +63,7 @@ export default function DebtDetailModal({
   detail,
   projectId,
   onApplied,
+  saveOnlyDescription,
 }: Props) {
   const { ready: projectTypeReady } = useProjectType();
   const [form, setForm] = useState<DiagnosisFormState>(createEmptyDiagnosisForm);
@@ -248,6 +251,7 @@ export default function DebtDetailModal({
         submittingAction={submittingAction}
         canSaveOnly={canSaveDebts}
         canReanalyze={canReanalyze}
+        saveOnlyDescription={saveOnlyDescription}
         onClose={() => !submitting && setChoiceOpen(false)}
         onSaveOnly={() => submitDebts(false)}
         onReanalyze={() => submitDebts(true)}

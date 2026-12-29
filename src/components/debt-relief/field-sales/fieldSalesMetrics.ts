@@ -1,5 +1,5 @@
 import type { AnalysisDebtBreakdown } from "@/types/analysis";
-import { formatDebtWon, wonToManwon } from "@/components/debt-relief/format";
+import { wonToManwon } from "@/components/debt-relief/format";
 import { RECOMMENDED_PROCEDURE_LABEL } from "@/types/debtRelief";
 import type {
   AnalysisFieldSales,
@@ -14,10 +14,10 @@ export function hasRepaymentPlan(item: FieldSalesProcedure): item is ProcedureWi
   return item.repayment !== null && item.repayment.monthlyPayment > 0;
 }
 
-/** 0~100 정수 비율. 유리하게 보이지 않도록 내림한다. */
+/** 0~100 정수 비율. 유리하게 보이지 않도록 내림하되, 원 단위 절사로 생긴 54.9999% 같은 오차는 55%로 본다. */
 export function toPercent(part: number, whole: number): number {
   if (whole <= 0) return 0;
-  return Math.min(100, Math.max(0, Math.floor((part / whole) * 100)));
+  return Math.min(100, Math.max(0, Math.floor(Math.round((part / whole) * 10_000) / 100)));
 }
 
 /** 월 납입액은 만원 반올림 오차가 고객에게 크게 느껴지므로 원 단위까지 그대로 표시한다. */
@@ -35,19 +35,19 @@ export function formatExactDebtWon(won: number): string {
   return `${eok.toLocaleString("ko-KR")}억 ${remainder.toLocaleString("ko-KR")}만원`;
 }
 
-/** 희망 진행 절차가 없을 때 메인으로 보여줄 순서. 상담 주력인 신용회복위원회 절차를 앞에 둔다. */
+/** 진행 중인 절차도 희망 진행 절차도 없을 때 메인으로 보여줄 순서. 상담 주력인 신용회복위원회 절차를 앞에 둔다. */
 const DEFAULT_MAIN_PROCEDURES: FieldSalesProcedure["procedure"][] = [
   "personal_workout",
   "pre_workout",
   "speedy_debt_adjustment",
 ];
 
-/** 희망 진행 절차가 분석 대상이 아니면(신청 자격 미달 등) 보여줄 값이 없으므로 기본 순서로 대체한다. */
+/** 희망 절차와 다른 절차로 진행 중일 수 있어 진행 중인 절차가 먼저다. 분석 대상이 아니면(신청 자격 미달 등) 보여줄 값이 없으므로 기본 순서로 대체한다. */
 export function resolveMainProcedure(
-  analysis: Pick<AnalysisFieldSales, "desiredProcedure" | "procedures">
+  analysis: Pick<AnalysisFieldSales, "trackingProcedure" | "desiredProcedure" | "procedures">
 ): FieldSalesProcedure | null {
-  const { desiredProcedure, procedures } = analysis;
-  for (const name of [desiredProcedure, ...DEFAULT_MAIN_PROCEDURES]) {
+  const { trackingProcedure, desiredProcedure, procedures } = analysis;
+  for (const name of [trackingProcedure, desiredProcedure, ...DEFAULT_MAIN_PROCEDURES]) {
     const matched = procedures.find((item) => item.procedure === name);
     if (matched) return matched;
   }
@@ -56,17 +56,49 @@ export function resolveMainProcedure(
 
 const BREAKDOWN_LABEL: Record<keyof AnalysisDebtBreakdown, string> = {
   bankLoan: "은행대출",
-  cardDebt: "카드",
+  cardDebt: "카드론",
+  creditCard: "신용카드",
   capitalLoan: "캐피탈/저축은행",
   privateDebt: "대부업체",
   personalBorrowing: "개인차용",
 };
 
-export function listDebtComposition(breakdown: AnalysisDebtBreakdown) {
-  return (Object.keys(BREAKDOWN_LABEL) as (keyof AnalysisDebtBreakdown)[])
-    .map((key) => ({ key, label: BREAKDOWN_LABEL[key], amountWon: breakdown[key] ?? 0 }))
+function listDebtComposition(breakdown: AnalysisDebtBreakdown) {
+  // 신용카드를 따로 집계하지 않던 과거 데이터는 cardDebt에 둘이 섞여 있어 카드론이라고 부를 수 없다.
+  const labels =
+    breakdown.creditCard === undefined
+      ? { ...BREAKDOWN_LABEL, cardDebt: "카드" }
+      : BREAKDOWN_LABEL;
+  return (Object.keys(labels) as (keyof AnalysisDebtBreakdown)[])
+    .map((key) => ({ key, label: labels[key], amountWon: breakdown[key] ?? 0 }))
     .filter((item) => item.amountWon > 0)
     .sort((a, b) => b.amountWon - a.amountWon);
+}
+
+/** 금액이 큰 순서대로 쓰는 색. 상위 3개는 파랑, 나머지는 회청색으로 물러나게 한다. */
+const DEBT_COLORS = ["#2563eb", "#6b9bf9", "#a9c4fc", "#64748b", "#94a3b8", "#cbd5e1"];
+
+/** 총 채무 원 그래프의 한 조각. ratio는 총 채무에서 차지하는 비중(0~1) */
+export type DebtSlice = {
+  key: string;
+  label: string;
+  amountWon: number;
+  color: string;
+  ratio: number;
+};
+
+export function buildDebtSlices(analysis: {
+  totalDebt: number;
+  debtBreakdown: AnalysisDebtBreakdown;
+}): DebtSlice[] {
+  const composition = listDebtComposition(analysis.debtBreakdown);
+  const composedWon = composition.reduce((sum, item) => sum + item.amountWon, 0);
+  const wholeWon = Math.max(analysis.totalDebt, composedWon);
+  return composition.map((item, index) => ({
+    ...item,
+    color: DEBT_COLORS[index],
+    ratio: item.amountWon / wholeWon,
+  }));
 }
 
 /**
@@ -77,8 +109,12 @@ export function describeStrengths(
   main: FieldSalesProcedure,
   others: FieldSalesProcedure[]
 ): string[] {
-  const othersWithPlan = others.filter(hasRepaymentPlan);
-  if (!hasRepaymentPlan(main) || othersWithPlan.length === 0) return [];
+  if (!hasRepaymentPlan(main)) return [];
+  // 채무가 바뀌기 전과 후에 계산한 계획은 기준 원금이 달라 서로 비교할 수 없다.
+  const othersWithPlan = others
+    .filter(hasRepaymentPlan)
+    .filter((item) => item.repayment.isOutdated === main.repayment.isOutdated);
+  if (othersWithPlan.length === 0) return [];
 
   const strengths: string[] = [];
   const findBest = (isBetter: (a: FieldSalesRepayment, b: FieldSalesRepayment) => boolean) =>
@@ -89,15 +125,6 @@ export function describeStrengths(
   if (monthlyGap > 0) {
     strengths.push(
       `${RECOMMENDED_PROCEDURE_LABEL[lowestMonthly.procedure]}보다 매달 ${formatMonthlyWon(monthlyGap)} 적게 내요`
-    );
-  }
-
-  const largestExemption = findBest((a, b) => a.expectedExemption > b.expectedExemption);
-  const exemptionGap =
-    main.repayment.expectedExemption - largestExemption.repayment.expectedExemption;
-  if (exemptionGap > 0) {
-    strengths.push(
-      `${RECOMMENDED_PROCEDURE_LABEL[largestExemption.procedure]}보다 ${formatDebtWon(exemptionGap)} 더 감면될 것으로 예상돼요`
     );
   }
 

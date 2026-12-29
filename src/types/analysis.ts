@@ -102,7 +102,9 @@ export type AnalysisAsset = {
 
 export type AnalysisDebtBreakdown = {
   bankLoan?: number;
+  /** 카드론. 신용카드를 따로 집계하지 않던 과거 데이터(creditCard 없음)는 신용카드까지 합친 값 */
   cardDebt?: number;
+  creditCard?: number;
   capitalLoan?: number;
   privateDebt?: number;
   personalBorrowing?: number;

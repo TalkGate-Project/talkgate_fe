@@ -1,117 +1,72 @@
-import { useEffect, useState } from "react";
-import type { FieldSalesProcedure } from "@/types/analysisFieldSales";
-import { hasRepaymentPlan, toPercent } from "./fieldSalesMetrics";
+import { motion } from "framer-motion";
+import type { AnalysisFieldSales, FieldSalesProcedure } from "@/types/analysisFieldSales";
+import { useHeroVisibility } from "./FieldSalesMotion";
+import { hasRepaymentPlan } from "./fieldSalesMetrics";
+import FieldSalesJourneyHero from "./FieldSalesJourneyHero";
 import { buildHeroSummary } from "./fieldSalesSummary";
 
-const COUNT_UP_DURATION_MS = 900;
-const RING_SIZE = 120;
-const RING_STROKE = 10;
-
-function useCountUp(target: number): number {
-  const [value, setValue] = useState(0);
-
-  useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setValue(target);
-      return;
-    }
-    let frame = 0;
-    let startedAt = 0;
-    const tick = (now: number) => {
-      if (startedAt === 0) startedAt = now;
-      const progress = Math.min((now - startedAt) / COUNT_UP_DURATION_MS, 1);
-      setValue(target * (1 - Math.pow(1 - progress, 3)));
-      if (progress < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [target]);
-
-  return value;
-}
-
-function ExemptionRing({ percent }: { percent: number }) {
-  const animatedPercent = useCountUp(percent);
-  const radius = (RING_SIZE - RING_STROKE) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const center = RING_SIZE / 2;
-
-  return (
-    <div className="relative grid size-[92px] shrink-0 place-items-center md:size-[148px]">
-      <svg viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} className="size-full" aria-hidden>
-        <g transform={`rotate(-90 ${center} ${center})`} fill="none" strokeWidth={RING_STROKE}>
-          <circle cx={center} cy={center} r={radius} className="stroke-neutral-20" />
-          <circle
-            cx={center}
-            cy={center}
-            r={radius}
-            stroke="currentColor"
-            className="text-secondary-60 dark:text-secondary-40"
-            strokeLinecap={animatedPercent > 0 ? "round" : "butt"}
-            strokeDasharray={circumference}
-            strokeDashoffset={circumference * (1 - animatedPercent / 100)}
-          />
-        </g>
-      </svg>
-      <div className="absolute flex flex-col items-center">
-        <span className="text-[24px] font-bold leading-none tracking-[-0.02em] text-foreground md:text-[40px]">
-          {Math.round(animatedPercent)}
-          <span className="text-[14px] md:text-[20px]">%</span>
-        </span>
-        <span className="mt-1 text-[11px] font-medium leading-none text-neutral-60 md:mt-2 md:text-[14px]">
-          예상 감면율
-        </span>
-      </div>
-    </div>
-  );
-}
-
-export default function FieldSalesHero({
-  customerName,
+/** 변제 계획이 없는 절차(파산 등)는 그래프로 그릴 금액이 없어 절차와 결과만 보여준다. */
+function ProcedureContent({
+  analysis,
   main,
-  unsecuredDebtWon,
 }: {
-  customerName: string;
+  analysis: AnalysisFieldSales;
   main: FieldSalesProcedure;
-  unsecuredDebtWon: number;
 }) {
   const { caption, headline, facts } = buildHeroSummary(main);
   return (
-    <section className="rounded-[24px] bg-card p-6 md:p-10">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[15px] font-medium leading-6 text-neutral-60 md:text-[18px] md:leading-7">
-            <span className="block truncate">{customerName}님의</span>
-            {caption}
-          </p>
-          <p className="mt-1.5 break-keep text-[34px] font-bold leading-[1.2] tracking-[-0.03em] text-foreground md:mt-2 md:text-[60px]">
-            {headline}
-          </p>
-        </div>
-        {hasRepaymentPlan(main) ? (
-          <ExemptionRing
-            percent={toPercent(main.repayment.expectedExemption, unsecuredDebtWon)}
-          />
-        ) : null}
-      </div>
-
+    <>
+      <p className="break-keep text-[15px] font-medium leading-6 text-neutral-60 md:text-[17px] md:leading-7">
+        {analysis.customerName}님의 {caption}
+      </p>
+      <h2 className="mt-1 whitespace-nowrap text-[36px] font-extrabold leading-[1.3] tracking-[-0.04em] md:text-[56px]">
+        {headline}
+      </h2>
       {facts.length > 0 ? (
-        <dl className="mt-6 flex flex-col gap-3.5 rounded-[16px] bg-background p-5 md:mt-9 md:flex-row md:gap-0 md:px-0 md:py-6">
+        <dl className="mt-6 grid gap-3 border-t border-neutral-30 pt-5 md:mt-8 md:grid-cols-3">
           {facts.map((fact) => (
             <div
               key={fact.label}
-              className="flex min-w-0 flex-1 items-center justify-between gap-4 md:flex-col md:items-start md:justify-start md:gap-1 md:px-7"
+              className="flex min-w-0 items-baseline justify-between gap-4 md:block"
             >
-              <dt className="shrink-0 text-[15px] font-medium leading-6 text-neutral-60">
+              <dt className="shrink-0 text-[14px] font-medium leading-5 text-neutral-60 md:text-[15px] md:leading-6">
                 {fact.label}
               </dt>
-              <dd className="break-keep text-right text-[17px] font-bold leading-6 tracking-[-0.02em] text-foreground md:text-left md:text-[22px] md:leading-8">
+              <dd className="break-keep text-right text-[16px] font-bold leading-6 tracking-[-0.02em] md:mt-0.5 md:text-left md:text-[20px] md:leading-7">
                 {fact.value}
               </dd>
             </div>
           ))}
         </dl>
       ) : null}
-    </section>
+    </>
+  );
+}
+
+/** 화면을 열면 가장 먼저 보이는 카드 */
+export default function FieldSalesHero({
+  analysis,
+  main,
+  onVisibilityChange,
+}: {
+  analysis: AnalysisFieldSales;
+  main: FieldSalesProcedure;
+  onVisibilityChange: (isVisible: boolean) => void;
+}) {
+  const sectionRef = useHeroVisibility(onVisibilityChange);
+  return (
+    <motion.section
+      ref={sectionRef}
+      initial={{ opacity: 0, y: 24 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+      className="mx-auto w-full max-w-[960px] rounded-[24px] bg-card px-5 py-7 shadow-[0_24px_60px_-32px_rgb(29_79_215/0.28)] text-foreground md:px-10 md:py-11"
+    >
+      {hasRepaymentPlan(main) ? (
+        <FieldSalesJourneyHero analysis={analysis} main={main} repayment={main.repayment} />
+      ) : (
+        <ProcedureContent analysis={analysis} main={main} />
+      )}
+    </motion.section>
   );
 }

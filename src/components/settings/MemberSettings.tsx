@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getSelectedProjectId, clearSelectedProjectId } from "@/lib/project";
-import { useDebtReliefMenu } from "@/hooks/useDebtReliefMenu";
+import { useProjectType } from "@/hooks/useProjectType";
 import { useMyMember } from "@/hooks/useMyMember";
 import { hasAdminAccess } from "@/utils/permissions";
 import { MembersService } from "@/services/members";
@@ -58,7 +58,7 @@ function getRoleChangeConfirmMessage(member: MemberListItem): string | null {
   return null;
 }
 
-/** 간편 보기 화면 열람 지정. 총관리자·부관리자는 지정 없이 항상 볼 수 있어 토글 대신 문구를 보여준다. */
+/** 영업용 보기 화면 열람 지정. 총관리자·부관리자는 지정 없이 항상 볼 수 있어 토글 대신 문구를 보여준다. */
 function FieldSalesAccessControl({
   member,
   onChange,
@@ -73,7 +73,7 @@ function FieldSalesAccessControl({
     <FormToggle
       checked={member.canViewFieldSales === true}
       onChange={(checked) => onChange(member, checked)}
-      ariaLabel={`${member.name} 간편 보기 허용`}
+      ariaLabel={`${member.name} 영업용 보기 허용`}
     />
   );
 }
@@ -92,7 +92,7 @@ function MemberRow({
   member: MemberListItem;
   onDelete: (id: number) => void;
   onRoleChange: (member: MemberListItem) => void;
-  /** 없으면 간편 보기 열을 표시하지 않는다 */
+  /** 없으면 영업용 보기 열을 표시하지 않는다 */
   onFieldSalesAccessChange?: (member: MemberListItem, canViewFieldSales: boolean) => void;
   onInfoClick: (id: number) => void;
   /** 현재 사용자가 삭제 권한이 있는지 (admin/subAdmin) */
@@ -262,7 +262,7 @@ function MemberRow({
                 className="mt-1.5 flex items-center gap-2"
                 onClick={(event) => event.stopPropagation()}
               >
-                <span className="text-[12px] font-medium text-neutral-60">간편 보기</span>
+                <span className="text-[12px] font-medium text-neutral-60">영업용 보기</span>
                 <FieldSalesAccessControl member={member} onChange={onFieldSalesAccessChange} />
               </div>
             )}
@@ -372,8 +372,9 @@ export default function MemberSettings() {
   // 권한 체크
   const isAdminOrSubAdmin = hasAdminAccess(myRole);
   const canManageRole = myRole === "admin";
-  const [isDebtReliefProject] = useDebtReliefMenu();
-  const canManageFieldSales = isAdminOrSubAdmin && isDebtReliefProject;
+  // 외부 영업은 영업점에서만 하므로 법무법인 프로젝트에서는 지정 토글을 숨긴다.
+  const { isAnalysis: isSalesProject } = useProjectType();
+  const canManageFieldSales = isAdminOrSubAdmin && isSalesProject;
   const canLeaveProject = !isAdminOrSubAdmin && myRole !== undefined;
 
   // 멤버 목록 조회
@@ -594,7 +595,7 @@ export default function MemberSettings() {
       console.error("Failed to update field sales access:", error);
       showErrorModal({
         type: "error",
-        headline: "간편 보기 권한을 변경하지 못했습니다. 잠시 후 다시 시도해주세요.",
+        headline: "영업용 보기 권한을 변경하지 못했습니다. 잠시 후 다시 시도해주세요.",
         hideCancel: true,
       });
     },
@@ -762,7 +763,7 @@ export default function MemberSettings() {
             </div>
             {canManageFieldSales && (
               <div className="flex-1 min-w-[100px] text-[16px] font-medium text-neutral-60 dark:text-neutral-60 text-left">
-                간편 보기
+                영업용 보기
               </div>
             )}
             <div className="flex-1 min-w-[100px] text-[16px] font-medium text-neutral-60 dark:text-neutral-60 text-left">

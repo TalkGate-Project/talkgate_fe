@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import FieldSalesPdfDocument from "@/components/debt-relief/field-sales/FieldSalesPdfDocument";
 import AnalysisPdfDocument, { PRETENDARD_PDF_FONT_FAMILY } from "./AnalysisPdfDocument";
 
-/** 폰트 서브셋·렌더링 과정이 같아 진단서와 간편 보기 PDF가 워커 하나를 함께 쓴다. */
+/** 폰트 서브셋·렌더링 과정이 같아 진단서와 영업용 보기 PDF가 워커 하나를 함께 쓴다. */
 export type PdfDocumentRequest =
   | { kind: "analysis"; props: ComponentProps<typeof AnalysisPdfDocument> }
   | { kind: "summary"; props: ComponentProps<typeof FieldSalesPdfDocument> };

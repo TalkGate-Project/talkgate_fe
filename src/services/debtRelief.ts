@@ -175,6 +175,7 @@ const SPECIAL_ELIGIBILITY_FROM_ANALYSIS: Record<AnalysisSpecialEligibility, Spec
 const BREAKDOWN_KEY_TO_DEBT_TYPE: Record<keyof AnalysisDebtBreakdown, DebtType> = {
   bankLoan: "bank_loan",
   cardDebt: "card_loan",
+  creditCard: "credit_card",
   capitalLoan: "capital",
   privateDebt: "private_loan",
   personalBorrowing: "personal_borrowing",
@@ -188,7 +189,7 @@ const DEBT_ITEM_TYPE_TO_BREAKDOWN_KEY: Record<
 > = {
   bank_loan: "bankLoan",
   card_debt: "cardDebt",
-  credit_card: "cardDebt",
+  credit_card: "creditCard",
   capital_loan: "capitalLoan",
   private_debt: "privateDebt",
   personal_borrowing: "personalBorrowing",
@@ -199,6 +200,7 @@ export function aggregateDebtsToBreakdown(debts: AnalysisDebtItem[]): AnalysisDe
   const breakdown: AnalysisDebtBreakdown = {
     bankLoan: 0,
     cardDebt: 0,
+    creditCard: 0,
     capitalLoan: 0,
     privateDebt: 0,
     personalBorrowing: 0,
@@ -684,6 +686,7 @@ export function scoreToGrade(score: number): ProcedureGrade {
 const BREAKDOWN_LABEL: Record<keyof AnalysisDebtBreakdown, string> = {
   bankLoan: "은행대출",
   cardDebt: "카드론",
+  creditCard: "신용카드",
   capitalLoan: "캐피탈/저축은행",
   privateDebt: "대부업체",
   personalBorrowing: "개인차용",
@@ -696,6 +699,7 @@ function buildDebtComposition(
   const keys: (keyof AnalysisDebtBreakdown)[] = [
     "bankLoan",
     "cardDebt",
+    "creditCard",
     "capitalLoan",
     "privateDebt",
     "personalBorrowing",

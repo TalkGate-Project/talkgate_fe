@@ -10,6 +10,7 @@ type Props = {
   canSaveOnly?: boolean;
   /** false면 진행 단계상 재분석이 막힌 건 — "다시 분석" 버튼만 비활성화하고 값만 저장은 그대로 둔다 */
   canReanalyze?: boolean;
+  saveOnlyDescription?: string;
   onClose: () => void;
   /** 값만 저장 — reanalyze: false */
   onSaveOnly: () => void;
@@ -41,6 +42,7 @@ export default function DebtApplyChoiceModal({
   submittingAction = null,
   canSaveOnly = true,
   canReanalyze = true,
+  saveOnlyDescription = "값만 저장하면 채무 구성만 반영됩니다.",
   onClose,
   onSaveOnly,
   onReanalyze,
@@ -82,7 +84,7 @@ export default function DebtApplyChoiceModal({
 
         <p className="px-7 pb-6 text-[14px] leading-5 font-medium text-neutral-70">
           다시 분석하면 추천 절차·변제 계획이 갱신되지만, 진행 상태·절차가 1단계로 초기화되고 AI
-          상담 채팅 이력이 삭제되며 되돌릴 수 없습니다. 값만 저장하면 채무 구성만 반영됩니다.
+          상담 채팅 이력이 삭제되며 되돌릴 수 없습니다. {saveOnlyDescription}
         </p>
 
         <div className="w-full h-px border-t border-neutral-30 shrink-0" />

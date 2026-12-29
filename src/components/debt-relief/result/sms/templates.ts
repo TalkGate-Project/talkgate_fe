@@ -1,4 +1,9 @@
-import type { DiagnosisDetail, ProcedureStep, ProcedureStepNoteType } from "@/types/debtRelief";
+import type {
+  DiagnosisDetail,
+  ProcedureStep,
+  ProcedureStepNoteType,
+  RecommendedProcedure,
+} from "@/types/debtRelief";
 import { RECOMMENDED_PROCEDURE_LABEL, PROCEDURE_GRADE_LABEL } from "@/types/debtRelief";
 
 // 문자 모달 본문 입력창에 미리 채워 넣는 안내문 세트.
@@ -19,8 +24,11 @@ function joinParts(...parts: string[]): string {
 }
 
 // 절차안내 단계별 "문자" 버튼
-export function buildProcedureStepTemplate(detail: DiagnosisDetail, step: ProcedureStep): SmsTemplate {
-  const procedureShortLabel = RECOMMENDED_PROCEDURE_LABEL[detail.recommendedProcedure];
+export function buildProcedureStepTemplate(
+  procedure: RecommendedProcedure,
+  step: ProcedureStep
+): SmsTemplate {
+  const procedureShortLabel = RECOMMENDED_PROCEDURE_LABEL[procedure];
 
   const lines: string[] = [`[${procedureShortLabel}] ${step.step}단계. ${step.title}`];
   if (step.period && step.period !== "-") {

@@ -1,7 +1,19 @@
-import { RECOMMENDED_PROCEDURE_LABEL } from "@/types/debtRelief";
-import type { ProcedureGuide, ProcedureStep, RecommendedProcedure } from "@/types/debtRelief";
+import { useState } from "react";
+import { motion } from "framer-motion";
+import type { ProcedureGuideMap } from "@/hooks/useFieldSales";
+import { RECOMMENDED_PROCEDURE_LABEL, RECOMMENDED_PROCEDURE_ORDER } from "@/types/debtRelief";
+import type { ProcedureStep, RecommendedProcedure } from "@/types/debtRelief";
+import { SectionCard } from "./FieldSalesMotion";
 
-function StepDetails({ step }: { step: ProcedureStep }) {
+function StepDetails({
+  step,
+  onSendSms,
+  isSmsLoading,
+}: {
+  step: ProcedureStep;
+  onSendSms: () => void;
+  isSmsLoading: boolean;
+}) {
   return (
     <div className="pb-5 pl-11 md:pl-12">
       {step.detail ? (
@@ -25,21 +37,67 @@ function StepDetails({ step }: { step: ProcedureStep }) {
           {step.note}
         </p>
       ) : null}
+      <button
+        type="button"
+        onClick={onSendSms}
+        disabled={isSmsLoading}
+        className="mt-4 h-9 cursor-pointer rounded-[10px] bg-neutral-20 px-3.5 text-[14px] font-semibold text-neutral-70 transition-opacity hover:opacity-80 disabled:cursor-wait disabled:opacity-50"
+      >
+        문자로 보내기
+      </button>
     </div>
   );
 }
 
 export default function FieldSalesProcedureGuide({
-  procedure,
-  guide,
+  mainProcedure,
+  guides,
+  onSendStepSms,
+  isSmsLoading,
 }: {
-  procedure: RecommendedProcedure;
-  guide: ProcedureGuide;
+  mainProcedure: RecommendedProcedure;
+  guides: ProcedureGuideMap;
+  onSendStepSms: (procedure: RecommendedProcedure, step: ProcedureStep) => void;
+  isSmsLoading: boolean;
 }) {
+  const [selected, setSelected] = useState<RecommendedProcedure | null>(null);
+  const procedures = [
+    mainProcedure,
+    ...RECOMMENDED_PROCEDURE_ORDER.filter((item) => item !== mainProcedure),
+  ].filter((item) => guides[item]);
+  const procedure = selected ?? procedures[0];
+  const guide = procedure ? guides[procedure] : undefined;
+  if (!procedure || !guide) return null;
+
   return (
-    <section className="rounded-[24px] bg-card p-6 md:p-8">
+    <SectionCard>
       <p className="text-[15px] font-medium leading-6 text-neutral-60">절차 안내</p>
-      <h2 className="mt-0.5 break-keep text-[22px] font-bold leading-8 tracking-[-0.03em] text-foreground md:text-[26px] md:leading-9">
+      {procedures.length > 1 ? (
+        <div
+          role="group"
+          aria-label="안내할 절차 선택"
+          className="scrollbar-hide -mx-6 mt-3 flex gap-2 overflow-x-auto px-6 pb-1 md:mx-0 md:flex-wrap md:px-0"
+        >
+          {procedures.map((item) => (
+            <button
+              key={item}
+              type="button"
+              aria-pressed={item === procedure}
+              onClick={() => setSelected(item)}
+              className={`h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-full px-4 text-[14px] font-semibold transition-colors ${
+                item === procedure
+                  ? "bg-neutral-90 text-neutral-0"
+                  : "bg-neutral-20 text-neutral-70 hover:bg-neutral-30"
+              }`}
+            >
+              {RECOMMENDED_PROCEDURE_LABEL[item]}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {/* 절차를 바꾸면 단계가 처음부터 다시 등장하도록 통째로 새로 그린다. */}
+      <div key={procedure}>
+      <h2 className="mt-4 break-keep text-[22px] font-bold leading-8 tracking-[-0.03em] text-foreground md:text-[26px] md:leading-9">
         {RECOMMENDED_PROCEDURE_LABEL[procedure]}은 {guide.totalSteps}단계로 진행돼요
       </h2>
       {guide.totalPeriodHint ? (
@@ -49,14 +107,27 @@ export default function FieldSalesProcedureGuide({
       ) : null}
 
       <div className="mt-4">
-        {guide.steps.map((step) => (
-          <details
+        {guide.steps.map((step, index) => (
+          <motion.div
             key={step.step}
-            open={step.step === 1}
-            className="group border-b border-neutral-20 last:border-b-0"
+            className="relative"
+            initial={{ opacity: 0, x: 24 }}
+            whileInView={{ opacity: 1, x: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.45, delay: index * 0.07, ease: "easeOut" }}
           >
+            {index < guide.steps.length - 1 ? (
+              <span
+                className="absolute -bottom-3 left-[15px] top-[58px] w-0.5 rounded-full bg-secondary-10 dark:bg-neutral-30"
+                aria-hidden
+              />
+            ) : null}
+            <details
+              open={step.step === 1}
+              className="group [interpolate-size:allow-keywords] [&::details-content]:h-0 [&::details-content]:overflow-clip [&::details-content]:transition-[height,content-visibility] [&::details-content]:duration-300 [&::details-content]:[transition-behavior:allow-discrete] open:[&::details-content]:h-auto motion-reduce:[&::details-content]:transition-none"
+            >
             <summary className="flex cursor-pointer list-none items-center gap-3 py-4 md:gap-4 [&::-webkit-details-marker]:hidden">
-              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-secondary-10 text-[15px] font-bold text-secondary-60">
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-secondary-10 text-[15px] font-bold text-secondary-60 transition-colors group-open:bg-secondary-60 group-open:text-white">
                 {step.step}
               </span>
               <span className="min-w-0 flex-1">
@@ -86,10 +157,16 @@ export default function FieldSalesProcedureGuide({
                 />
               </svg>
             </summary>
-            <StepDetails step={step} />
+            <StepDetails
+              step={step}
+              onSendSms={() => onSendStepSms(procedure, step)}
+              isSmsLoading={isSmsLoading}
+            />
           </details>
+          </motion.div>
         ))}
       </div>
-    </section>
+      </div>
+    </SectionCard>
   );
 }

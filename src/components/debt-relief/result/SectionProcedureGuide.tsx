@@ -696,7 +696,7 @@ export default function SectionProcedureGuide({
           diagnosisId={detail.id}
           recipientName={detail.customerName}
           recipientPhone={detail.phone}
-          {...buildProcedureStepTemplate(detail, smsStep)}
+          {...buildProcedureStepTemplate(previewProcedure, smsStep)}
         />
       )}
 

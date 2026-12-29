@@ -66,6 +66,7 @@ const DEBT_CAUSE_FROM: Record<string, DebtCause> = {
 const BREAKDOWN_TO_DEBT: Record<keyof AnalysisDebtBreakdown, DebtType> = {
   bankLoan: "bank_loan",
   cardDebt: "card_loan",
+  creditCard: "credit_card",
   capitalLoan: "capital",
   privateDebt: "private_loan",
   personalBorrowing: "personal_borrowing",
@@ -203,6 +204,7 @@ export function buildSections(input: AnalysisInputData) {
 
   const bank = debtBreakdown.bankLoan ?? 0;
   const card = debtBreakdown.cardDebt ?? 0;
+  const creditCard = debtBreakdown.creditCard ?? 0;
   const capital = debtBreakdown.capitalLoan ?? 0;
 
   const customerRows: DisplayRow[] = [
@@ -223,6 +225,7 @@ export function buildSections(input: AnalysisInputData) {
     { label: "채무종류", value: debtTypesLabel(debtBreakdown) },
     { label: "은행대출", value: formatManwon(bank) },
     { label: "카드론", value: formatManwon(card) },
+    { label: "신용카드", value: formatManwon(creditCard) },
     { label: "캐피탈/저축은행", value: formatManwon(capital) },
     { label: "총 채무합계", value: formatManwon(input.totalDebt), emphasize: true },
   ];

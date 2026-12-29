@@ -1,0 +1,478 @@
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { animate, motion, useReducedMotion, type AnimationPlaybackControls } from "framer-motion";
+import type {
+  AnalysisFieldSales,
+  FieldSalesProcedure,
+  FieldSalesRepayment,
+} from "@/types/analysisFieldSales";
+import {
+  buildJourneyGeometry,
+  END_X,
+  formatBalance,
+  listTimeMarks,
+  START_X,
+  type TimeMark,
+} from "./fieldSalesJourney";
+import { formatExactDebtWon, formatMonthlyWon } from "./fieldSalesMetrics";
+import { buildDebtProjection, readBalance, type DebtProjection } from "./fieldSalesProjection";
+import { buildJourneySummary } from "./fieldSalesSummary";
+
+const DROP_SECONDS = 1;
+const SWEEP_SECONDS = 3;
+const GLIDE_SECONDS = 0.7;
+/** 조정한 쪽 점이 이보다 아래(%)에 있으면 금액 라벨을 점 위에, 아니면 점 아래에 붙인다 */
+const LABEL_FLIP_Y = 76;
+function describeElapsed(month: number): string {
+  if (month === 0) return "지금";
+  const years = Math.floor(month / 12);
+  const rest = month % 12;
+  return `${[years > 0 ? `${years}년` : "", rest > 0 ? `${rest}개월` : ""].filter(Boolean).join(" ")} 뒤`;
+}
+
+/** 처음 한 번 감면 → 시간 경과를 재생하고, 이후에는 고른 시점을 보여준다. */
+function useJourney(months: number) {
+  const prefersReducedMotion = useReducedMotion();
+  const [drop, setDrop] = useState(0);
+  const [month, setMonth] = useState(0);
+  const [isPlayed, setIsPlayed] = useState(false);
+  const playbackRef = useRef<AnimationPlaybackControls | null>(null);
+
+  useEffect(() => {
+    if (prefersReducedMotion) return;
+    setIsPlayed(false);
+    setMonth(0);
+    playbackRef.current = animate(0, 1, {
+      duration: DROP_SECONDS,
+      delay: 0.7,
+      ease: [0.65, 0, 0.2, 1],
+      onUpdate: setDrop,
+      onComplete: () => {
+        playbackRef.current = animate(0, months, {
+          duration: SWEEP_SECONDS,
+          delay: 0.35,
+          ease: [0.45, 0, 0.25, 1],
+          onUpdate: setMonth,
+          onComplete: () => {
+            setMonth(months);
+            setIsPlayed(true);
+          },
+        });
+      },
+    });
+    return () => playbackRef.current?.stop();
+  }, [months, prefersReducedMotion]);
+
+  const selectMonth = (nextMonth: number) => {
+    playbackRef.current?.stop();
+    setDrop(1);
+    setIsPlayed(true);
+    setMonth(nextMonth);
+  };
+
+  const isStatic = prefersReducedMotion && !isPlayed;
+  const shownMonth = isStatic ? months : month;
+
+  /** 고른 시점까지 그래프를 따라 이동한다. */
+  const glideToMonth = (nextMonth: number) => {
+    selectMonth(shownMonth);
+    if (prefersReducedMotion) {
+      setMonth(nextMonth);
+      return;
+    }
+    playbackRef.current = animate(shownMonth, nextMonth, {
+      duration: GLIDE_SECONDS,
+      ease: [0.45, 0, 0.2, 1],
+      onUpdate: setMonth,
+      onComplete: () => setMonth(nextMonth),
+    });
+  };
+
+  return {
+    drop: isStatic ? 1 : drop,
+    month: shownMonth,
+    isPlayed: isStatic || isPlayed,
+    selectMonth,
+    glideToMonth,
+  };
+}
+
+/** 선 위의 점에 붙어 다니며 그 시점에 남은 금액을 알려주는 라벨 */
+function AmountLabel({
+  x,
+  y,
+  progress,
+  placement,
+  offset,
+  isAdjusted,
+  label,
+  won,
+}: {
+  x: number;
+  y: number;
+  progress: number;
+  placement: "above" | "below";
+  /** 점 중심에서 라벨까지의 거리(px) */
+  offset: number;
+  isAdjusted: boolean;
+  label?: string;
+  won: number;
+}) {
+  return (
+    <div className="absolute" style={{ left: `${x}%`, top: `${y}%` }}>
+      <p
+        className={`absolute left-0 flex items-baseline gap-2 whitespace-nowrap rounded-full px-3.5 py-1 text-[13px] font-medium leading-6 md:px-[18px] md:py-1.5 md:text-[15px] md:leading-7 ${
+          isAdjusted
+            ? "bg-linear-to-br from-[#3f7bf6] to-[#1d4fd7] text-white/85 shadow-[0_10px_24px_-8px_rgb(37_99_235/0.55)]"
+            : "bg-card text-neutral-60 shadow-[0_0_0_1px_rgb(15_23_42/0.06),0_10px_24px_-10px_rgb(15_23_42/0.22)] dark:bg-neutral-20"
+        }`}
+        style={{
+          ...(placement === "above" ? { bottom: offset } : { top: offset }),
+          // 양 끝에서 카드 밖으로 나가지 않도록 시점에 비례해 기준점을 옮긴다.
+          transform: `translateX(calc(${-progress * 100}% + ${(progress - 0.5) * 28}px))`,
+        }}
+      >
+        {label}
+        <span
+          className={`text-[16px] font-bold tracking-[-0.02em] tabular-nums md:text-[19px] ${
+            isAdjusted ? "text-white" : "text-foreground"
+          }`}
+        >
+          {formatBalance(won)}
+        </span>
+      </p>
+    </div>
+  );
+}
+
+function DragHandle({ x, y, isFinished }: { x: number; y: number; isFinished: boolean }) {
+  return (
+    <span className="absolute size-0" style={{ left: `${x}%`, top: `${y}%` }}>
+      {isFinished ? (
+        <motion.span
+          className="absolute -left-3 -top-3 size-6 rounded-full bg-secondary-40"
+          initial={{ scale: 1, opacity: 0.45 }}
+          animate={{ scale: 3.4, opacity: 0 }}
+          transition={{ duration: 1.4, ease: "easeOut", repeat: 1 }}
+        />
+      ) : null}
+      <span className="absolute -left-3 -top-3 grid size-6 place-items-center rounded-full bg-white shadow-[0_0_0_1px_rgb(15_23_42/0.05),0_4px_14px_rgb(29_79_215/0.35)]">
+        <span className="size-2.5 rounded-full bg-secondary-60" />
+      </span>
+    </span>
+  );
+}
+
+function JourneyChart({
+  projection,
+  drop,
+  month,
+  isPlayed,
+  onSelect,
+}: {
+  projection: DebtProjection;
+  drop: number;
+  month: number;
+  isPlayed: boolean;
+  onSelect: (month: number) => void;
+}) {
+  const clipId = useId();
+  const strokeId = useId();
+  const fillId = useId();
+  const { months, principalWon, adjusted, unadjusted } = projection;
+  const {
+    toX,
+    toY,
+    bottomY,
+    principalY,
+    adjustedStartY,
+    dropY,
+    dropWon,
+    hasDropLabel,
+    adjustedPath,
+    adjustedAreaPath,
+    unadjustedPath,
+  } = buildJourneyGeometry(projection, drop);
+
+  const isDropped = drop === 1;
+  const progress = month / months;
+  const headX = toX(month);
+  const adjustedY = month === 0 ? dropY : toY(readBalance(adjusted, month));
+  const unadjustedY = unadjusted ? toY(readBalance(unadjusted, month)) : null;
+
+  const adjustedWon =
+    month === 0 ? principalWon - dropWon * drop : readBalance(adjusted, month);
+  const unadjustedWon = unadjusted ? readBalance(unadjusted, month) : null;
+  const labelPlacement = adjustedY > LABEL_FLIP_Y ? "above" : "below";
+  // 감면 글자는 금액 라벨이 지나가는 앞쪽 구간에서 겹치므로 숨긴다. 좁은 화면일수록 그 구간이 길다.
+  const dropLabelVisibility =
+    !isDropped || (progress < 0.3 && !(month === 0 && labelPlacement === "below"))
+      ? "opacity-0"
+      : progress > 0 && progress < 0.9
+        ? "opacity-0 md:opacity-100"
+        : "";
+  const roundedMonth = Math.round(month);
+
+  return (
+    <div className="relative h-[230px] rounded-[12px] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-secondary-60 md:h-[clamp(230px,calc(125vh-715px),380px)]">
+      <div
+        className="absolute inset-0 [mask-image:linear-gradient(to_right,transparent,black_11%)]"
+        aria-hidden
+      >
+        {/* 선 아래로 번지는 빛. 늘어난 좌표계에서는 SVG 필터가 찌그러져 별도 레이어를 흐리게 한다. */}
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="absolute inset-0 size-full translate-y-2.5 overflow-visible opacity-35 blur-[9px]"
+          fill="none"
+        >
+          <path
+            d={adjustedPath}
+            clipPath={`url(#${clipId})`}
+            stroke="var(--secondary-40)"
+            strokeWidth="6"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="absolute inset-0 size-full overflow-visible"
+          fill="none"
+        >
+          <defs>
+            <clipPath id={clipId}>
+              <rect x="-2" y="-10" width={headX + 2} height="120" />
+            </clipPath>
+            <linearGradient id={strokeId} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="100" y2="0">
+              <stop offset="0" stopColor="#a9c4ff" />
+              <stop offset="0.22" stopColor="#4d82f3" />
+              <stop offset="1" stopColor="#1d4fd7" />
+            </linearGradient>
+            <linearGradient id={fillId} gradientUnits="userSpaceOnUse" x1="0" y1={principalY} x2="0" y2={bottomY}>
+              <stop offset="0" stopColor="#4d82f3" stopOpacity="0.2" />
+              <stop offset="1" stopColor="#4d82f3" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {isPlayed ? (
+            <g opacity="0.22" strokeWidth="2">
+              {unadjustedPath ? (
+                <path d={unadjustedPath} stroke="var(--neutral-60)" vectorEffect="non-scaling-stroke" />
+              ) : null}
+              <path d={adjustedPath} stroke="var(--secondary-60)" vectorEffect="non-scaling-stroke" />
+            </g>
+          ) : null}
+          <g clipPath={`url(#${clipId})`} strokeLinejoin="round" strokeLinecap="round">
+            <path
+              d={adjustedAreaPath}
+              fill={`url(#${fillId})`}
+            />
+            {unadjustedPath ? (
+              <path
+                d={unadjustedPath}
+                stroke="var(--neutral-50)"
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+              />
+            ) : null}
+            <path
+              d={adjustedPath}
+              stroke={`url(#${strokeId})`}
+              strokeWidth="3.5"
+              vectorEffect="non-scaling-stroke"
+            />
+          </g>
+        </svg>
+      </div>
+
+      {hasDropLabel ? (
+        <p
+          className={`absolute -translate-y-1/2 whitespace-nowrap text-[13px] font-medium leading-5 text-neutral-60 transition-opacity duration-500 md:text-[15px] ${dropLabelVisibility}`}
+          style={{
+            left: `calc(${START_X}% + 14px)`,
+            top: `${(principalY + adjustedStartY) / 2}%`,
+          }}
+        >
+          원금 감면
+          <span className="block text-[17px] font-bold leading-6 tracking-[-0.03em] tabular-nums text-secondary-60 md:text-[24px] md:leading-8 dark:text-secondary-20">
+            −{formatExactDebtWon(dropWon)}
+          </span>
+        </p>
+      ) : null}
+
+      <div aria-hidden>
+        <div
+          className="absolute w-px bg-linear-to-b from-neutral-60/40 to-[var(--secondary-40)]"
+          style={{
+            left: `${headX}%`,
+            top: `${unadjustedY ?? principalY}%`,
+            bottom: `${100 - adjustedY}%`,
+          }}
+        />
+        {unadjustedY !== null && unadjustedWon !== null ? (
+          <>
+            <span
+              className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-neutral-60 shadow-[0_0_0_3px_var(--card)]"
+              style={{ left: `${headX}%`, top: `${unadjustedY}%` }}
+            />
+            <AmountLabel
+              x={headX}
+              y={unadjustedY}
+              progress={progress}
+              placement="above"
+              offset={14}
+              isAdjusted={false}
+              label="기존"
+              won={unadjustedWon}
+            />
+          </>
+        ) : null}
+        <AmountLabel
+          x={headX}
+          y={adjustedY}
+          progress={progress}
+          placement={labelPlacement}
+          offset={22}
+          isAdjusted
+          won={adjustedWon}
+        />
+        <DragHandle x={headX} y={adjustedY} isFinished={isPlayed && month === months} />
+      </div>
+
+      <input
+        type="range"
+        min={0}
+        max={months}
+        value={roundedMonth}
+        onChange={(event) => onSelect(Number(event.target.value))}
+        aria-label="남은 금액을 볼 시점"
+        aria-valuetext={`${describeElapsed(roundedMonth)}, 조정 후 ${formatBalance(adjustedWon)}${
+          unadjustedWon === null ? "" : `, 기존 ${formatBalance(unadjustedWon)}`
+        } 남음`}
+        className="absolute inset-y-0 m-0 h-full cursor-ew-resize touch-pan-y opacity-0"
+        style={{ left: `${START_X}%`, width: `${END_X - START_X}%` }}
+      />
+    </div>
+  );
+}
+
+/** 그래프 아래 시점 버튼. 상담 중에 끌지 않고도 원하는 해로 바로 넘어간다. */
+function TimeButtons({
+  months,
+  marks,
+  selectedMonth,
+  onSelect,
+}: {
+  months: number;
+  marks: TimeMark[];
+  selectedMonth: number;
+  onSelect: (month: number) => void;
+}) {
+  return (
+    <div role="group" aria-label="시점 선택" className="relative mt-5 h-9">
+      {marks.map((mark) => {
+        const isEnd = mark.month === months;
+        return (
+          <button
+            key={mark.month}
+            type="button"
+            aria-pressed={mark.month === selectedMonth}
+            onClick={() => onSelect(mark.month)}
+            className={`absolute top-0 h-9 cursor-pointer whitespace-nowrap rounded-full px-2 text-[13px] font-medium tabular-nums transition-colors duration-300 md:px-4 md:text-[15px] ${
+              isEnd ? "right-0" : "-translate-x-1/2"
+            } ${
+              mark.month === selectedMonth
+                ? "bg-foreground text-card"
+                : "text-neutral-60 hover:bg-neutral-20 hover:text-foreground"
+            }`}
+            style={
+              isEnd
+                ? undefined
+                : { left: `${START_X + (mark.month / months) * (END_X - START_X)}%` }
+            }
+          >
+            {mark.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 같은 돈을 낼 때 빚이 언제 끝나는지를 시간에 따라 보여주는 첫 카드의 내용 */
+export default function FieldSalesJourneyHero({
+  analysis,
+  main,
+  repayment,
+}: {
+  analysis: AnalysisFieldSales;
+  main: FieldSalesProcedure;
+  repayment: FieldSalesRepayment;
+}) {
+  const projection = useMemo(
+    () => buildDebtProjection(analysis, repayment),
+    [analysis, repayment]
+  );
+  const { months } = projection;
+  const { drop, month, isPlayed, selectMonth, glideToMonth } = useJourney(months);
+  const marks = useMemo(() => listTimeMarks(months), [months]);
+  const { caption, endLabel, facts, note } = buildJourneySummary(main, repayment, projection);
+
+  return (
+    <>
+      <p className="break-keep text-[15px] font-medium leading-6 text-neutral-60 md:text-[17px] md:leading-7">
+        {analysis.customerName}님의 {caption}
+      </p>
+      <h2 className="mt-1 text-[28px] font-extrabold leading-[1.3] tracking-[-0.04em] md:text-[44px]">
+        <span className="inline-block whitespace-nowrap">
+          매달 {formatMonthlyWon(repayment.monthlyPayment)}이면
+        </span>{" "}
+        <span className="inline-block whitespace-nowrap">
+          <span className="text-secondary-60 dark:text-secondary-20">
+            {endLabel}
+          </span>
+          에 끝나요
+        </span>
+      </h2>
+
+      <div className="mt-16 md:mt-[76px]">
+        <JourneyChart
+          projection={projection}
+          drop={drop}
+          month={month}
+          isPlayed={isPlayed}
+          onSelect={selectMonth}
+        />
+        <TimeButtons
+          months={months}
+          marks={marks}
+          selectedMonth={Math.round(month)}
+          onSelect={glideToMonth}
+        />
+      </div>
+
+      <dl
+        className={`mt-7 grid border-t border-neutral-20 pt-6 ${
+          facts.length === 3 ? "grid-cols-[3fr_5fr_3fr] md:grid-cols-3" : "grid-cols-2"
+        }`}
+      >
+        {facts.map((fact) => (
+          <div
+            key={fact.label}
+            className="min-w-0 border-l border-neutral-20 pl-4 first:border-l-0 first:pl-0 md:pl-8"
+          >
+            <dt className="text-[13px] font-medium leading-5 text-neutral-60 md:text-[15px] md:leading-6">
+              {fact.label}
+            </dt>
+            <dd className="mt-0.5 whitespace-nowrap text-[18px] font-bold leading-7 tracking-[-0.03em] md:text-[26px] md:leading-9">
+              {fact.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      {note ? (
+        <p className="mt-5 break-keep text-[12px] font-normal leading-5 text-neutral-60">{note}</p>
+      ) : null}
+    </>
+  );
+}

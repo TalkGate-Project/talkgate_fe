@@ -845,7 +845,11 @@ export default function ResultHeader({
               ) : null}
               {customerInfoButtonCompact}
             </div>
-            <FieldSalesLinkButton analysisId={detail.id} customerName={detail.customerName} />
+            <FieldSalesLinkButton
+              analysisId={detail.id}
+              customerName={detail.customerName}
+              variant="switch"
+            />
           </div>
 
           {showMessagesToggle ? (
@@ -889,7 +893,11 @@ export default function ResultHeader({
             {customerSummaryLabel}
           </span>
           {customerInfoButton}
-          <FieldSalesLinkButton analysisId={detail.id} customerName={detail.customerName} />
+          <FieldSalesLinkButton
+              analysisId={detail.id}
+              customerName={detail.customerName}
+              variant="switch"
+            />
         </div>
 
         {showOwnerActions ? (
