@@ -18,6 +18,7 @@ import CustomerMatchModal from "./CustomerMatchModal";
 import CustomerCreateMatchModal from "./CustomerCreateMatchModal";
 import DiagnosisCustomerInfoModal from "./DiagnosisCustomerInfoModal";
 import FeePaymentInfoModal from "./FeePaymentInfoModal";
+import FieldSalesLinkButton from "@/components/debt-relief/field-sales/FieldSalesLinkButton";
 import LinkIcon from "@/components/icons/LinkIcon";
 import { belowBreakpointQuery } from "@/utils/breakpoints";
 import FloatingCustomerDetailModal from "@/components/customers/FloatingCustomerDetailModal";
@@ -844,6 +845,7 @@ export default function ResultHeader({
               ) : null}
               {customerInfoButtonCompact}
             </div>
+            <FieldSalesLinkButton analysisId={detail.id} customerName={detail.customerName} />
           </div>
 
           {showMessagesToggle ? (
@@ -887,6 +889,7 @@ export default function ResultHeader({
             {customerSummaryLabel}
           </span>
           {customerInfoButton}
+          <FieldSalesLinkButton analysisId={detail.id} customerName={detail.customerName} />
         </div>
 
         {showOwnerActions ? (

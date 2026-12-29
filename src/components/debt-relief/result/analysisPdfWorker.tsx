@@ -1,14 +1,16 @@
 import { pdf, Font } from "@react-pdf/renderer";
+import type { ComponentProps } from "react";
+import FieldSalesPdfDocument from "@/components/debt-relief/field-sales/FieldSalesPdfDocument";
 import AnalysisPdfDocument, { PRETENDARD_PDF_FONT_FAMILY } from "./AnalysisPdfDocument";
-import type { DiagnosisDetail, RecommendedProcedure } from "@/types/debtRelief";
-import type { DebtReliefChatUiMessage } from "./useDebtReliefAiChat";
+
+/** 폰트 서브셋·렌더링 과정이 같아 진단서와 간편 보기 PDF가 워커 하나를 함께 쓴다. */
+export type PdfDocumentRequest =
+  | { kind: "analysis"; props: ComponentProps<typeof AnalysisPdfDocument> }
+  | { kind: "summary"; props: ComponentProps<typeof FieldSalesPdfDocument> };
 
 export type AnalysisPdfWorkerRequest = {
   requestId: number;
-  detail: DiagnosisDetail;
-  selectedProcedure: RecommendedProcedure;
-  chatMessages: DebtReliefChatUiMessage[];
-  generatedAt: Date;
+  document: PdfDocumentRequest;
 };
 
 export type AnalysisPdfWorkerResponse =
@@ -90,10 +92,13 @@ async function registerSubsetFonts(text: string): Promise<void> {
 }
 
 self.onmessage = async (event: MessageEvent<AnalysisPdfWorkerRequest>) => {
-  const { requestId, detail, selectedProcedure, chatMessages, generatedAt } = event.data;
+  const { requestId, document } = event.data;
 
   try {
-    const element = AnalysisPdfDocument({ detail, selectedProcedure, chatMessages, generatedAt });
+    const element =
+      document.kind === "analysis"
+        ? AnalysisPdfDocument(document.props)
+        : FieldSalesPdfDocument(document.props);
 
     const textParts: string[] = [BASELINE_TEXT];
     collectText(element, textParts);

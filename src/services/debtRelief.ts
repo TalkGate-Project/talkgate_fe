@@ -757,8 +757,8 @@ function pickProcedureStepNote(
   return {};
 }
 
-function buildProcedureGuide(
-  guide: AnalysisProcedureGuide,
+export function buildProcedureGuide(
+  guide: Pick<AnalysisProcedureGuide, "label" | "totalMonths" | "steps">,
   currentProcedureStep: number | null
 ): ProcedureGuide {
   const steps: ProcedureStep[] = guide.steps.map((step, index) => {

@@ -1,5 +1,6 @@
 import EmptyState from "@/components/common/EmptyState";
 import Checkbox from "@/components/common/Checkbox";
+import FieldSalesLinkButton from "@/components/debt-relief/field-sales/FieldSalesLinkButton";
 import LinkIcon from "@/components/icons/LinkIcon";
 import AnalysisShareIcon from "@/components/icons/AnalysisShareIcon";
 import {
@@ -124,13 +125,16 @@ export default function DiagnosisMobileCardList({
           >
             {/* 0행: 체크박스 | 공유 대상 법인명(공유완료)·공유하기 버튼(미공유, 영업점만) */}
             <div className="flex items-center justify-between gap-2">
-              <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+              <div className="flex shrink-0 items-center gap-2" onClick={(e) => e.stopPropagation()}>
                 <Checkbox
                   checked={selectedIds.has(item.id)}
                   onChange={() => onToggleSelect(item.id)}
                   ariaLabel={`${item.customerName} 선택`}
                   size={24}
                 />
+                {item.status !== "drafting" && (
+                  <FieldSalesLinkButton analysisId={item.id} customerName={item.customerName} />
+                )}
               </div>
               {showShareButton &&
                 (item.isShared ? (

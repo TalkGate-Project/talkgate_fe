@@ -4,57 +4,30 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import BaseModal from "@/components/common/BaseModal";
 import AsyncButton from "@/components/common/AsyncButton";
 import LoadingSpinner from "@/components/common/LoadingSpinner";
-import type { DiagnosisDetail, RecommendedProcedure } from "@/types/debtRelief";
-import type { DebtReliefChatUiMessage } from "./useDebtReliefAiChat";
+import { savePdfFile } from "./savePdfFile";
 
 type Props = {
   open: boolean;
   onClose: () => void;
-  detail: DiagnosisDetail;
-  selectedProcedure: RecommendedProcedure;
-  chatMessages: DebtReliefChatUiMessage[];
+  title: string;
+  /** 참조가 바뀌면 생성 결과를 받지 못하므로 useCallback으로 고정해서 넘긴다. */
+  createFile: () => Promise<File>;
 };
 
 // 저장/공유 성공 후 모달을 닫기 전, 사용자가 결과를 눈으로 확인할 시간. 실제 사용자 클릭
 // 안에서 호출되는 동작 뒤에만 쓰므로(자동 트리거 아님) 팝업 차단 등과는 무관하다.
 const AUTO_CLOSE_DELAY_MS = 900;
 
-function isIosDevice(): boolean {
-  const userAgent = window.navigator.userAgent || "";
-  return (
-    /iP(ad|hone|od)/i.test(window.navigator.platform) ||
-    /iPhone|iPad|iPod/i.test(userAgent) ||
-    (window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1)
-  );
-}
-
-// iOS Safari/Chrome는 <a download>를 신뢰할 수 없어 새 탭에 열어 자체 PDF 뷰어(저장·공유
-// 아이콘 포함)를 쓰게 한다. 반드시 버튼 클릭 핸들러 안에서 동기적으로 호출해야 한다 — 비동기
-// 완료 뒤 자동으로 부르면 팝업 차단(iOS)이나 자동 다운로드 차단(Android 크롬 계열)에 막힌다
-// (2026-09-01 실기기 확인: 삼성인터넷만 자동 저장 성공, iOS 사파리/크롬은 모두 실패).
-function saveFile(file: File) {
-  const url = URL.createObjectURL(file);
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-
-  if (isIosDevice()) {
-    window.open(url, "_blank");
-    return;
-  }
-
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = file.name;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
+function formatFileSize(bytes: number): string {
+  const megabytes = bytes / 1024 / 1024;
+  return megabytes >= 0.1 ? `${megabytes.toFixed(1)} MB` : `${Math.ceil(bytes / 1024)} KB`;
 }
 
 export default function MobilePdfDownloadModal({
   open,
   onClose,
-  detail,
-  selectedProcedure,
-  chatMessages,
+  title,
+  createFile,
 }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [generating, setGenerating] = useState(false);
@@ -93,9 +66,7 @@ export default function MobilePdfDownloadModal({
     setGenerating(true);
     setGenerationFailed(false);
 
-    const promise = import("./createAnalysisPdfFile").then(({ createAnalysisPdfFile }) =>
-      createAnalysisPdfFile({ detail, selectedProcedure, chatMessages })
-    );
+    const promise = createFile();
     generationPromiseRef.current = promise;
 
     promise
@@ -116,7 +87,7 @@ export default function MobilePdfDownloadModal({
     return () => {
       cancelled = true;
     };
-  }, [open, detail, selectedProcedure, chatMessages, generationAttempt]);
+  }, [open, createFile, generationAttempt]);
 
   if (!open) return null;
 
@@ -129,7 +100,7 @@ export default function MobilePdfDownloadModal({
 
   const handleSave = () => {
     if (!file) return;
-    saveFile(file);
+    savePdfFile(file);
     window.setTimeout(onClose, AUTO_CLOSE_DELAY_MS);
   };
 
@@ -165,7 +136,7 @@ export default function MobilePdfDownloadModal({
   return (
     <BaseModal
       onClose={onClose}
-      ariaLabel="진단서 PDF 다운로드"
+      ariaLabel={`${title} 다운로드`}
       overlayClassName="bg-black/30 dark:bg-[#000000CC]"
       disableAutoContainerSizing
       positionerClassName="absolute inset-0 flex items-end justify-center md:items-center md:p-4"
@@ -175,7 +146,7 @@ export default function MobilePdfDownloadModal({
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="text-[18px] font-semibold leading-[24px] text-foreground">
-            진단서 PDF
+            {title}
           </h2>
           <p className="mt-1 text-[14px] leading-[20px] text-muted-foreground">
             PDF 파일을 공유하거나 기기에 저장할 수 있어요.
@@ -223,7 +194,7 @@ export default function MobilePdfDownloadModal({
                 {file ? file.name : "PDF를 만들고 있어요"}
               </p>
               <p className="mt-0.5 text-[12px] text-muted-foreground">
-                {file ? `${(file.size / 1024 / 1024).toFixed(1)} MB · PDF` : "잠시만 기다려주세요."}
+                {file ? `${formatFileSize(file.size)} · PDF` : "잠시만 기다려주세요."}
               </p>
             </div>
           </div>

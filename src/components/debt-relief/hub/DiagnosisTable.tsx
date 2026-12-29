@@ -2,6 +2,7 @@ import SortIcon from "@/components/common/SortIcon";
 import EmptyState from "@/components/common/EmptyState";
 import Checkbox from "@/components/common/Checkbox";
 import { useHorizontalDragScroll } from "@/hooks/useHorizontalDragScroll";
+import FieldSalesLinkButton from "@/components/debt-relief/field-sales/FieldSalesLinkButton";
 import LinkIcon from "@/components/icons/LinkIcon";
 import AnalysisShareIcon from "@/components/icons/AnalysisShareIcon";
 import {
@@ -226,6 +227,9 @@ export default function DiagnosisTable({
                         </p>
                         {item.isCustomerConnected && (
                           <LinkIcon size={16} className="text-[#2563EB] shrink-0" />
+                        )}
+                        {item.status !== "drafting" && (
+                          <FieldSalesLinkButton analysisId={item.id} customerName={item.customerName} />
                         )}
                       </div>
                       {customerMeta ? (

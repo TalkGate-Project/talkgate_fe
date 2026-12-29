@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useDiagnosisDetail } from "@/hooks/useDebtReliefHub";
 import { useSelectedProjectId } from "@/hooks/useSelectedProjectId";
 import { useProjectType } from "@/hooks/useProjectType";
@@ -81,6 +81,15 @@ export default function ResultDetailContent({ diagnosisId }: { diagnosisId: stri
   // 히스토리를 필요로 해서, 각자 조회하면 GET /v1/analysis/{id}/chat이 중복 호출된다. 여기서 한 번만
   // 조회해 두 곳에 내려준다.
   const chatHistory = useDebtReliefChatHistory(detail?.id ?? null, projectId);
+  const createPdfFile = useCallback(async () => {
+    if (!detail) throw new Error("Diagnosis detail is not loaded");
+    const { createAnalysisPdfFile } = await import("./createAnalysisPdfFile");
+    return createAnalysisPdfFile({
+      detail,
+      selectedProcedure: selectedProcedure ?? detail.trackingProcedure,
+      chatMessages: chatHistory.messages,
+    });
+  }, [detail, selectedProcedure, chatHistory.messages]);
 
   // 변호사 프로젝트에서 공유받은(납품받은) 분석 건은 상담사가 직접 관리할 대상이 아니므로
   // AI 분석 추천·상담 멘트만 숨긴다. 변호사가 직접 등록한 건은 자체 분석이므로 그대로 노출한다.
@@ -574,9 +583,8 @@ export default function ResultDetailContent({ diagnosisId }: { diagnosisId: stri
       <MobilePdfDownloadModal
         open={mobilePdfOpen}
         onClose={() => setMobilePdfOpen(false)}
-        detail={detail}
-        selectedProcedure={activeProcedure}
-        chatMessages={chatHistory.messages}
+        title="진단서 PDF"
+        createFile={createPdfFile}
       />
       <AnalysisAdjustedRepaymentModal
         open={adjustedRepaymentModalOpen}

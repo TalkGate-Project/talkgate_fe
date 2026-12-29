@@ -55,6 +55,8 @@ export interface MyMember {
   phone: string;
   profileImageUrl: string;
   role: MemberRole;
+  /** 외부영업자용 화면 열람 가능 여부 (총관리자·부관리자는 항상 true) */
+  canViewFieldSales?: boolean;
   teamInfo: TeamInfo | null;
   organizationTree: OrganizationTreeNode;
   hrData: HrData;
@@ -89,6 +91,11 @@ export interface UpdateMemberRolePayload {
   role: "subAdmin" | "member";
 }
 
+export interface UpdateFieldSalesAccessPayload {
+  memberId: number;
+  canViewFieldSales: boolean;
+}
+
 // 프로필 업데이트 응답 타입 (간략한 정보만 반환)
 export interface UpdateProfileResponse {
   result: true;
@@ -115,6 +122,8 @@ export interface MemberListItem {
   profileImageUrl: string | null;
   role?: MemberRole; // API 응답에 없을 수 있음
   teamName?: string; // API 응답에 없을 수 있음
+  /** 외부영업자용 화면 열람 가능 여부 (총관리자·부관리자는 항상 true) */
+  canViewFieldSales?: boolean;
   createdAt: string;
   updatedAt: string;
 }

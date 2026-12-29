@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getSelectedProjectId, clearSelectedProjectId } from "@/lib/project";
+import { useDebtReliefMenu } from "@/hooks/useDebtReliefMenu";
 import { useMyMember } from "@/hooks/useMyMember";
 import { hasAdminAccess } from "@/utils/permissions";
 import { MembersService } from "@/services/members";
@@ -13,6 +14,7 @@ import LoadingSpinner from "@/components/common/LoadingSpinner";
 import InviteMemberModal from "@/components/common/InviteMemberModal";
 import DeleteMemberModal from "@/components/common/DeleteMemberModal";
 import ConfirmModal from "@/components/common/ConfirmModal";
+import FormToggle from "@/components/debt-relief/form/FormToggle";
 import TeamMemberInfoModal from "./teamManagement/TeamMemberInfoModal";
 import { showErrorModal } from "@/lib/errorModalEvents";
 import { showConfirmModal } from "@/lib/confirmModalEvents";
@@ -56,10 +58,31 @@ function getRoleChangeConfirmMessage(member: MemberListItem): string | null {
   return null;
 }
 
+/** 간편 보기 화면 열람 지정. 총관리자·부관리자는 지정 없이 항상 볼 수 있어 토글 대신 문구를 보여준다. */
+function FieldSalesAccessControl({
+  member,
+  onChange,
+}: {
+  member: MemberListItem;
+  onChange: (member: MemberListItem, canViewFieldSales: boolean) => void;
+}) {
+  if (hasAdminAccess(member.role)) {
+    return <span className="text-[14px] font-medium text-neutral-60">항상 허용</span>;
+  }
+  return (
+    <FormToggle
+      checked={member.canViewFieldSales === true}
+      onChange={(checked) => onChange(member, checked)}
+      ariaLabel={`${member.name} 간편 보기 허용`}
+    />
+  );
+}
+
 function MemberRow({
   member,
   onDelete,
   onRoleChange,
+  onFieldSalesAccessChange,
   onInfoClick,
   canDelete,
   canManageRole,
@@ -69,6 +92,8 @@ function MemberRow({
   member: MemberListItem;
   onDelete: (id: number) => void;
   onRoleChange: (member: MemberListItem) => void;
+  /** 없으면 간편 보기 열을 표시하지 않는다 */
+  onFieldSalesAccessChange?: (member: MemberListItem, canViewFieldSales: boolean) => void;
   onInfoClick: (id: number) => void;
   /** 현재 사용자가 삭제 권한이 있는지 (admin/subAdmin) */
   canDelete: boolean;
@@ -164,6 +189,12 @@ function MemberRow({
           {member.teamName || "소속없음"}
         </div>
 
+        {onFieldSalesAccessChange && (
+          <div className="flex-1 min-w-[100px]">
+            <FieldSalesAccessControl member={member} onChange={onFieldSalesAccessChange} />
+          </div>
+        )}
+
         {/* Join Date */}
         <div className="flex-1 min-w-[100px] text-[14px] font-medium text-neutral-90 text-left">
           {joinDate}
@@ -226,6 +257,15 @@ function MemberRow({
             <div className="text-[12px] text-neutral-60 font-medium truncate">
               {member.email || `ID: ${member.userId}`}
             </div>
+            {onFieldSalesAccessChange && (
+              <div
+                className="mt-1.5 flex items-center gap-2"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <span className="text-[12px] font-medium text-neutral-60">간편 보기</span>
+                <FieldSalesAccessControl member={member} onChange={onFieldSalesAccessChange} />
+              </div>
+            )}
           </div>
         </div>
 
@@ -332,6 +372,8 @@ export default function MemberSettings() {
   // 권한 체크
   const isAdminOrSubAdmin = hasAdminAccess(myRole);
   const canManageRole = myRole === "admin";
+  const [isDebtReliefProject] = useDebtReliefMenu();
+  const canManageFieldSales = isAdminOrSubAdmin && isDebtReliefProject;
   const canLeaveProject = !isAdminOrSubAdmin && myRole !== undefined;
 
   // 멤버 목록 조회
@@ -544,6 +586,25 @@ export default function MemberSettings() {
     },
   });
 
+  const fieldSalesAccessMutation = useMutation({
+    mutationFn: (payload: { memberId: number; canViewFieldSales: boolean }) =>
+      MembersService.updateFieldSalesAccess(payload),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["members"] }),
+    onError: (error: unknown) => {
+      console.error("Failed to update field sales access:", error);
+      showErrorModal({
+        type: "error",
+        headline: "간편 보기 권한을 변경하지 못했습니다. 잠시 후 다시 시도해주세요.",
+        hideCancel: true,
+      });
+    },
+  });
+
+  const handleFieldSalesAccessChange = (member: MemberListItem, canViewFieldSales: boolean) => {
+    if (fieldSalesAccessMutation.isPending) return;
+    fieldSalesAccessMutation.mutate({ memberId: member.id, canViewFieldSales });
+  };
+
   const handleDelete = (id: number) => {
     const member = members.find((m: MemberListItem) => m.id === id);
     if (member) {
@@ -699,6 +760,11 @@ export default function MemberSettings() {
             <div className="flex-1 min-w-[120px] text-[16px] font-medium text-neutral-60 dark:text-neutral-60 text-left">
               소속
             </div>
+            {canManageFieldSales && (
+              <div className="flex-1 min-w-[100px] text-[16px] font-medium text-neutral-60 dark:text-neutral-60 text-left">
+                간편 보기
+              </div>
+            )}
             <div className="flex-1 min-w-[100px] text-[16px] font-medium text-neutral-60 dark:text-neutral-60 text-left">
               가입일
             </div>
@@ -723,6 +789,9 @@ export default function MemberSettings() {
                 member={member}
                 onDelete={handleDelete}
                 onRoleChange={handleRoleChange}
+                onFieldSalesAccessChange={
+                  canManageFieldSales ? handleFieldSalesAccessChange : undefined
+                }
                 onInfoClick={(id) => setSelectedMemberIdForInfo(id)}
                 canDelete={isAdminOrSubAdmin}
                 canManageRole={canManageRole}

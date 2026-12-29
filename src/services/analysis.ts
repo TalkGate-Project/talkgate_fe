@@ -51,6 +51,7 @@ import type {
   BulkDeliverAnalysisInput,
   BulkDeliverAnalysisResponse,
 } from "@/types/analysis";
+import type { AnalysisFieldSalesResponse } from "@/types/analysisFieldSales";
 import type {
   FeeStatisticsQuery,
   FeeStatisticsSummaryResponse,
@@ -118,6 +119,13 @@ export const AnalysisService = {
   // 분석 상세 조회
   detail(id: number, projectId: string) {
     return apiClient.get<AnalysisDetailResponse>(`/v1/analysis/${id}`, {
+      headers: { "x-project-id": projectId },
+    });
+  },
+
+  // 외부영업자용 분석 요약 조회 (관리자 또는 열람 직원으로 지정된 멤버만)
+  fieldSales(id: number, projectId: string) {
+    return apiClient.get<AnalysisFieldSalesResponse>(`/v1/analysis/${id}/field-sales`, {
       headers: { "x-project-id": projectId },
     });
   },

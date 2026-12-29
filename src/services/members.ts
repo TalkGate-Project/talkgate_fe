@@ -10,6 +10,7 @@ import type {
   InviteMemberPayload,
   InviteMemberResponse,
   UpdateMemberRolePayload,
+  UpdateFieldSalesAccessPayload,
   InvitationListResponse
 } from "@/types/members";
 
@@ -40,6 +41,10 @@ export const MembersService = {
   },
   updateRole(payload: UpdateMemberRolePayload) {
     return apiClient.patch<void>(`/v1/members/role`, payload);
+  },
+  /** 외부영업자용 화면 열람 직원 지정/해제 (총관리자·부관리자만) */
+  updateFieldSalesAccess(payload: UpdateFieldSalesAccessPayload) {
+    return apiClient.patch<void>(`/v1/members/field-sales-access`, payload);
   },
   detail(memberId: string | number, headers?: Record<string, string>) {
     return apiClient.get<MemberDetailResponse>(`/v1/members/${memberId}`, headers ? { headers } : undefined);
