@@ -20,6 +20,8 @@ import {
 import type { DebtProjection } from "./fieldSalesProjection";
 import {
   calculatePlan,
+  LONG_TERM_MONTHS,
+  toBalancePercent,
   type PlanTerms,
 } from "./planComparison";
 
@@ -296,11 +298,15 @@ export function buildDebtChange(
   };
 }
 
-export function buildPlanRows(debtWon: number, terms: PlanTerms): FactRow[] {
-  const { totalRepaymentWon, repaymentPercent, totalFeeWon } = calculatePlan(debtWon, terms);
+export function buildPlanRows(balanceWon: number, debtWon: number, terms: PlanTerms): FactRow[] {
+  const { longTermWon, totalFeeWon } = calculatePlan(balanceWon, terms);
   return [
-    { label: "총 변제액", value: formatDebtWon(totalRepaymentWon) },
-    { label: "채무 대비", value: `${repaymentPercent}%` },
+    {
+      label: `총 변제액 (${terms.repaymentMonths}개월)`,
+      value: formatExactDebtWon(balanceWon),
+    },
+    { label: `8년 환산 (월 × ${LONG_TERM_MONTHS}개월)`, value: formatExactDebtWon(longTermWon) },
+    { label: "채무 대비", value: `${toBalancePercent(balanceWon, debtWon)}%` },
     {
       label: "수임료",
       value: `월 ${formatMonthlyWon(terms.feeMonthlyWon)} × ${terms.feeMonths}개월`,
@@ -309,6 +315,6 @@ export function buildPlanRows(debtWon: number, terms: PlanTerms): FactRow[] {
   ];
 }
 
-export function describePlanBasis(debtWon: number): string {
-  return `무담보 채무 ${formatDebtWon(debtWon)} 기준으로 가정한 금액이에요. 이자는 포함하지 않았고, 실제 변제액은 심사 결과에 따라 달라져요.`;
+export function describePlanBasis(balanceWon: number): string {
+  return `남은 금액 ${formatExactDebtWon(balanceWon)}을 나눠 갚는 예상치예요. 8년 환산은 월 변제액을 8년간 낸다고 가정한 값이고, 이자는 포함하지 않았어요.`;
 }

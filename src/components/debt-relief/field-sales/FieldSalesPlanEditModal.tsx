@@ -1,24 +1,23 @@
 import { useId, useState } from "react";
 import BaseModal from "@/components/common/BaseModal";
-import { formatDebtWon } from "@/components/debt-relief/format";
 import {
-  calculatePlan,
-  calculateTotalRepayment,
-  isValidPlanTerm,
+  isWithinLimit,
+  PLAN_BALANCE_LIMIT,
   PLAN_KEYS,
   PLAN_TERM_LIMITS,
+  toBalancePercent,
   type PlanComparisonTerms,
   type PlanKey,
   type PlanTerms,
 } from "./planComparison";
+import { formatExactDebtWon, formatMonthlyWon } from "./fieldSalesMetrics";
 
-const MAX_INPUT_DIGITS = 9;
+const MAX_INPUT_DIGITS = 10;
 
 type TermField = { name: keyof PlanTerms; label: string; unit: string };
 
 const REPAYMENT_FIELDS: TermField[] = [
   { name: "rehabilitationMonths", label: "개인회생 기간", unit: "개월" },
-  { name: "monthlyRepaymentWon", label: "월 변제액", unit: "원" },
   { name: "repaymentMonths", label: "신복위 변제 기간", unit: "개월" },
 ];
 
@@ -32,18 +31,16 @@ const FIELDS = [...REPAYMENT_FIELDS, ...FEE_FIELDS];
 /** 입력 중 비어 있는 칸을 표현하기 위해 null을 허용한다. */
 type DraftTerms = Record<PlanKey, Record<keyof PlanTerms, number | null>>;
 
+type CompleteDraft = Record<PlanKey, PlanTerms>;
+
 function parseDigits(text: string): number | null {
   const digits = text.replace(/\D/g, "").slice(0, MAX_INPUT_DIGITS);
   return digits === "" ? null : Number(digits);
 }
 
-function fillMonthlyRepayment(terms: PlanTerms, debtWon: number) {
-  return { ...terms, monthlyRepaymentWon: calculatePlan(debtWon, terms).monthlyWon };
-}
-
-function isCompleteDraft(draft: DraftTerms): draft is PlanComparisonTerms {
+function isCompleteDraft(draft: DraftTerms): draft is CompleteDraft {
   return PLAN_KEYS.every((planKey) =>
-    FIELDS.every(({ name }) => isValidPlanTerm(name, draft[planKey][name]))
+    FIELDS.every(({ name }) => isWithinLimit(draft[planKey][name], PLAN_TERM_LIMITS[name]))
   );
 }
 
@@ -91,35 +88,25 @@ function TermInput({
   );
 }
 
-function describeTermError(field: TermField, value: number | null): string | null {
-  if (isValidPlanTerm(field.name, value)) return null;
-  const { min, max } = PLAN_TERM_LIMITS[field.name];
-  return `${min.toLocaleString("ko-KR")}~${max.toLocaleString("ko-KR")}${field.unit} 사이로 입력해주세요.`;
+function describeLimitError(
+  value: number | null,
+  limit: { min: number; max: number },
+  unit: string
+): string | null {
+  if (isWithinLimit(value, limit)) return null;
+  return `${limit.min.toLocaleString("ko-KR")}~${limit.max.toLocaleString("ko-KR")}${unit} 사이로 입력해주세요.`;
 }
 
-function TotalRepayment({
-  debtWon,
-  monthlyWon,
-  repaymentMonths,
-}: {
-  debtWon: number;
-  monthlyWon: number | null;
-  repaymentMonths: number | null;
-}) {
-  const total =
-    monthlyWon !== null && repaymentMonths !== null
-      ? calculateTotalRepayment(debtWon, monthlyWon, repaymentMonths)
-      : null;
+function MonthlyResult({ balanceWon, terms }: { balanceWon: number | null; terms: DraftTerms[PlanKey] }) {
+  const { repaymentMonths } = terms;
+  const canCalculate =
+    isWithinLimit(balanceWon, PLAN_BALANCE_LIMIT) &&
+    isWithinLimit(repaymentMonths, PLAN_TERM_LIMITS.repaymentMonths);
   return (
     <div className="flex items-baseline justify-between gap-3 rounded-[12px] bg-neutral-20 px-4 py-3 leading-6">
-      <span className="shrink-0 text-[14px] font-medium text-neutral-60">총 변제액</span>
+      <span className="shrink-0 text-[14px] font-medium text-neutral-60">월 변제액</span>
       <output className="text-right text-[16px] font-bold text-foreground">
-        {total ? formatDebtWon(total.totalRepaymentWon) : "-"}
-        {total ? (
-          <span className="ml-1.5 text-[13px] font-medium text-neutral-60">
-            채무의 {total.repaymentPercent}%
-          </span>
-        ) : null}
+        {canCalculate ? formatMonthlyWon(balanceWon / repaymentMonths) : "-"}
       </output>
     </div>
   );
@@ -128,19 +115,23 @@ function TotalRepayment({
 export default function FieldSalesPlanEditModal({
   initialTerms,
   debtWon,
+  defaultBalanceWon,
   onSave,
   onClose,
 }: {
   initialTerms: PlanComparisonTerms;
   debtWon: number;
+  /** 첫 카드의 총 변제액. 이 값 그대로 저장하면 이후 변제 계획이 바뀔 때 함께 따라간다. */
+  defaultBalanceWon: number;
   onSave: (terms: PlanComparisonTerms) => void;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState<DraftTerms>(() => ({
-    A: fillMonthlyRepayment(initialTerms.A, debtWon),
-    B: fillMonthlyRepayment(initialTerms.B, debtWon),
-  }));
-  const canSave = isCompleteDraft(draft);
+  const [balanceWon, setBalanceWon] = useState<number | null>(
+    initialTerms.balanceWon ?? defaultBalanceWon
+  );
+  const [draft, setDraft] = useState<DraftTerms>({ A: initialTerms.A, B: initialTerms.B });
+  const isBalanceValid = isWithinLimit(balanceWon, PLAN_BALANCE_LIMIT);
+  const canSave = isBalanceValid && isCompleteDraft(draft);
 
   const updateTerm = (planKey: PlanKey, name: keyof PlanTerms, value: number | null) => {
     setDraft((previous) => ({ ...previous, [planKey]: { ...previous[planKey], [name]: value } }));
@@ -152,7 +143,11 @@ export default function FieldSalesPlanEditModal({
       label={field.label}
       unit={field.unit}
       value={draft[planKey][field.name]}
-      errorMessage={describeTermError(field, draft[planKey][field.name])}
+      errorMessage={describeLimitError(
+        draft[planKey][field.name],
+        PLAN_TERM_LIMITS[field.name],
+        field.unit
+      )}
       onChange={(value) => updateTerm(planKey, field.name, value)}
     />
   );
@@ -168,13 +163,39 @@ export default function FieldSalesPlanEditModal({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (isCompleteDraft(draft)) onSave(draft);
+          if (!isBalanceValid || !isCompleteDraft(draft)) return;
+          onSave({ ...draft, balanceWon: balanceWon === defaultBalanceWon ? null : balanceWon });
         }}
         className="p-6 md:p-8"
       >
         <h2 className="text-[22px] font-bold leading-8 tracking-[-0.03em] text-foreground">
           플랜 수정
         </h2>
+        <div className="mt-6">
+          <TermInput
+            label="탕감 후 남은 금액"
+            unit="원"
+            value={balanceWon}
+            errorMessage={describeLimitError(balanceWon, PLAN_BALANCE_LIMIT, "원")}
+            onChange={setBalanceWon}
+          />
+          <div className="mt-2 flex min-h-5 items-baseline justify-between gap-3 text-[13px] font-medium leading-5 text-neutral-60">
+            <p>
+              {isBalanceValid
+                ? `채무 ${formatExactDebtWon(debtWon)}의 ${toBalancePercent(balanceWon, debtWon)}%`
+                : ""}
+            </p>
+            {balanceWon !== defaultBalanceWon ? (
+              <button
+                type="button"
+                onClick={() => setBalanceWon(defaultBalanceWon)}
+                className="shrink-0 cursor-pointer font-semibold text-secondary-60 hover:opacity-80 dark:text-secondary-20"
+              >
+                {formatExactDebtWon(defaultBalanceWon)}으로 되돌리기
+              </button>
+            ) : null}
+          </div>
+        </div>
         <div className="mt-6 grid grid-cols-1 gap-8 md:grid-cols-2 md:gap-6">
           {PLAN_KEYS.map((planKey) => (
             <fieldset key={planKey} className="flex min-w-0 flex-col gap-4">
@@ -182,11 +203,7 @@ export default function FieldSalesPlanEditModal({
                 플랜 {planKey}
               </legend>
               {REPAYMENT_FIELDS.map((field) => renderField(planKey, field))}
-              <TotalRepayment
-                debtWon={debtWon}
-                monthlyWon={draft[planKey].monthlyRepaymentWon}
-                repaymentMonths={draft[planKey].repaymentMonths}
-              />
+              <MonthlyResult balanceWon={balanceWon} terms={draft[planKey]} />
               {FEE_FIELDS.map((field) => renderField(planKey, field))}
             </fieldset>
           ))}

@@ -52,6 +52,7 @@ import {
 import {
   calculatePlan,
   PLAN_KEYS,
+  resolveDefaultBalance,
   type PlanComparisonTerms,
   type PlanKey,
   type PlanTerms,
@@ -727,11 +728,13 @@ function ProcedureComparisonCard({
 
 function PlanPanel({
   planKey,
+  balanceWon,
   debtWon,
   terms,
   longestMonths,
 }: {
   planKey: PlanKey;
+  balanceWon: number;
   debtWon: number;
   terms: PlanTerms;
   longestMonths: number;
@@ -746,7 +749,7 @@ function PlanPanel({
       <View style={[styles.row, { alignItems: "flex-end", gap: 4 }]}>
         <Text style={styles.planMonthlyUnit}>월</Text>
         <Text style={styles.planMonthly}>
-          {formatMonthlyWon(calculatePlan(debtWon, terms).monthlyWon)}
+          {formatMonthlyWon(calculatePlan(balanceWon, terms).monthlyWon)}
         </Text>
       </View>
       <View style={styles.planBars}>
@@ -774,20 +777,22 @@ function PlanPanel({
           </View>
         ))}
       </View>
-      <ListRows rows={buildPlanRows(debtWon, terms)} />
+      <ListRows rows={buildPlanRows(balanceWon, debtWon, terms)} />
     </View>
   );
 }
 
 function PlanComparisonCard({
+  balanceWon,
   debtWon,
   planTerms,
 }: {
+  balanceWon: number;
   debtWon: number;
   planTerms: PlanComparisonTerms;
 }) {
   const longestMonths = Math.max(
-    ...PLAN_KEYS.map((planKey) => calculatePlan(debtWon, planTerms[planKey]).totalMonths),
+    ...PLAN_KEYS.map((planKey) => calculatePlan(balanceWon, planTerms[planKey]).totalMonths),
   );
   return (
     <View style={styles.card} wrap={false}>
@@ -797,13 +802,14 @@ function PlanComparisonCard({
           <PlanPanel
             key={planKey}
             planKey={planKey}
+            balanceWon={balanceWon}
             debtWon={debtWon}
             terms={planTerms[planKey]}
             longestMonths={longestMonths}
           />
         ))}
       </View>
-      <Text style={styles.note}>{describePlanBasis(debtWon)}</Text>
+      <Text style={styles.note}>{describePlanBasis(balanceWon)}</Text>
     </View>
   );
 }
@@ -898,7 +904,11 @@ export default function FieldSalesPdfDocument({
         ) : null}
         {others.length > 0 ? <ProcedureComparisonCard main={main} others={others} /> : null}
         {analysis.unsecuredDebt > 0 ? (
-          <PlanComparisonCard debtWon={analysis.unsecuredDebt} planTerms={planTerms} />
+          <PlanComparisonCard
+            balanceWon={planTerms.balanceWon ?? resolveDefaultBalance(analysis, main)}
+            debtWon={analysis.unsecuredDebt}
+            planTerms={planTerms}
+          />
         ) : null}
         {guide && guide.steps.length > 0 ? (
           <GuideCard procedureLabel={RECOMMENDED_PROCEDURE_LABEL[main.procedure]} guide={guide} />

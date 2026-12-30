@@ -420,10 +420,15 @@ export default function FieldSalesJourneyHero({
   analysis,
   main,
   repayment,
+  onAdjust,
+  isAdjustLoading,
 }: {
   analysis: AnalysisFieldSales;
   main: FieldSalesProcedure;
   repayment: FieldSalesRepayment;
+  /** 변제 계획을 조정할 수 없는 절차면 null */
+  onAdjust: (() => void) | null;
+  isAdjustLoading: boolean;
 }) {
   const projection = useMemo(
     () => buildDebtProjection(analysis, repayment),
@@ -441,9 +446,22 @@ export default function FieldSalesJourneyHero({
 
   return (
     <>
-      <p className="break-keep text-[15px] font-medium leading-6 text-neutral-60 md:text-[17px] md:leading-7">
-        {analysis.customerName}님의 {caption}
-      </p>
+      <div className="flex items-start justify-between gap-3">
+        <p className="min-w-0 break-keep text-[15px] font-medium leading-6 text-neutral-60 md:text-[17px] md:leading-7">
+          {analysis.customerName}님의 {caption}
+        </p>
+        {onAdjust ? (
+          <button
+            type="button"
+            onClick={onAdjust}
+            disabled={isAdjustLoading}
+            aria-label="변제 계획 조정"
+            className="-my-1.5 h-9 shrink-0 cursor-pointer rounded-[10px] bg-neutral-20 px-3.5 text-[14px] font-semibold text-neutral-70 transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            조정
+          </button>
+        ) : null}
+      </div>
       <h2 className="mt-1 text-[28px] font-extrabold leading-[1.3] tracking-[-0.04em] md:text-[44px]">
         <span className="inline-block whitespace-nowrap">
           매달 {formatMonthlyWon(repayment.monthlyPayment)}이면

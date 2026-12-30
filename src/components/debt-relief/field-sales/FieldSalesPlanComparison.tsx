@@ -48,16 +48,18 @@ function PlanTimeline({ terms, longestMonths }: { terms: PlanTerms; longestMonth
 
 function PlanCard({
   planKey,
+  balanceWon,
   debtWon,
   terms,
   longestMonths,
 }: {
   planKey: PlanKey;
+  balanceWon: number;
   debtWon: number;
   terms: PlanTerms;
   longestMonths: number;
 }) {
-  const { monthlyWon } = calculatePlan(debtWon, terms);
+  const { monthlyWon } = calculatePlan(balanceWon, terms);
   return (
     <motion.article
       variants={RISE_VARIANTS}
@@ -72,7 +74,7 @@ function PlanCard({
       </p>
       <PlanTimeline terms={terms} longestMonths={longestMonths} />
       <dl className="mt-6 flex flex-col gap-3">
-        {buildPlanRows(debtWon, terms).map((row) => (
+        {buildPlanRows(balanceWon, debtWon, terms).map((row) => (
           <div key={row.label} className="flex items-baseline justify-between gap-3 leading-6">
             <dt className="shrink-0 text-[15px] font-medium text-neutral-60">{row.label}</dt>
             <dd className="text-right text-[16px] font-bold tracking-[-0.02em] text-foreground">
@@ -88,14 +90,17 @@ function PlanCard({
 export default function FieldSalesPlanComparison({
   analysisId,
   debtWon,
+  defaultBalanceWon,
 }: {
   analysisId: number;
   debtWon: number;
+  defaultBalanceWon: number;
 }) {
   const [terms, setTerms] = useState(() => loadPlanTerms(analysisId));
   const [isEditing, setIsEditing] = useState(false);
+  const balanceWon = terms.balanceWon ?? defaultBalanceWon;
   const longestMonths = Math.max(
-    ...PLAN_KEYS.map((planKey) => calculatePlan(debtWon, terms[planKey]).totalMonths)
+    ...PLAN_KEYS.map((planKey) => calculatePlan(balanceWon, terms[planKey]).totalMonths)
   );
 
   const handleSave = (nextTerms: PlanComparisonTerms) => {
@@ -124,6 +129,7 @@ export default function FieldSalesPlanComparison({
           <PlanCard
             key={planKey}
             planKey={planKey}
+            balanceWon={balanceWon}
             debtWon={debtWon}
             terms={terms[planKey]}
             longestMonths={longestMonths}
@@ -132,13 +138,14 @@ export default function FieldSalesPlanComparison({
       </div>
 
       <p className="mt-4 break-keep text-[13px] font-medium leading-5 text-neutral-60">
-        {describePlanBasis(debtWon)}
+        {describePlanBasis(balanceWon)}
       </p>
 
       {isEditing ? (
         <FieldSalesPlanEditModal
           initialTerms={terms}
           debtWon={debtWon}
+          defaultBalanceWon={defaultBalanceWon}
           onSave={handleSave}
           onClose={() => setIsEditing(false)}
         />

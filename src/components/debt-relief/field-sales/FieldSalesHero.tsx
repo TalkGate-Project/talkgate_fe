@@ -47,10 +47,14 @@ function ProcedureContent({
 export default function FieldSalesHero({
   analysis,
   main,
+  onAdjustRepayment,
+  isActionLoading,
   onVisibilityChange,
 }: {
   analysis: AnalysisFieldSales;
   main: FieldSalesProcedure;
+  onAdjustRepayment: (() => void) | null;
+  isActionLoading: boolean;
   onVisibilityChange: (isVisible: boolean) => void;
 }) {
   const sectionRef = useHeroVisibility(onVisibilityChange);
@@ -63,7 +67,13 @@ export default function FieldSalesHero({
       className="mx-auto w-full max-w-[960px] rounded-[24px] bg-card px-5 py-7 shadow-[0_24px_60px_-32px_rgb(29_79_215/0.28)] text-foreground md:px-10 md:py-11"
     >
       {hasRepaymentPlan(main) ? (
-        <FieldSalesJourneyHero analysis={analysis} main={main} repayment={main.repayment} />
+        <FieldSalesJourneyHero
+          analysis={analysis}
+          main={main}
+          repayment={main.repayment}
+          onAdjust={onAdjustRepayment}
+          isAdjustLoading={isActionLoading}
+        />
       ) : (
         <ProcedureContent analysis={analysis} main={main} />
       )}

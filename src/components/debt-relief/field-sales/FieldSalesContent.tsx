@@ -20,7 +20,12 @@ import FieldSalesProcedureComparison from "./FieldSalesProcedureComparison";
 import FieldSalesProcedureGuide from "./FieldSalesProcedureGuide";
 import FieldSalesSmsButton from "./FieldSalesSmsButton";
 import { buildStepSmsTemplate, type SmsTemplateBuilder } from "./fieldSalesSmsTemplates";
-import { useFieldSalesActions } from "./useFieldSalesActions";
+import {
+  resolveAdjustTarget,
+  useFieldSalesActions,
+  type RepaymentAdjustTarget,
+} from "./useFieldSalesActions";
+import { resolveDefaultBalance } from "./planComparison";
 import { hasRepaymentPlan, resolveMainProcedure } from "./fieldSalesMetrics";
 import {
   buildDebtChange,
@@ -58,6 +63,7 @@ function FieldSalesReport({
   main,
   guides,
   onEditDebt,
+  onAdjustRepayment,
   onSendSms,
   onHeroVisibilityChange,
   isActionLoading,
@@ -66,6 +72,7 @@ function FieldSalesReport({
   main: FieldSalesProcedure | null;
   guides: ProcedureGuideMap;
   onEditDebt: () => void;
+  onAdjustRepayment: (target: RepaymentAdjustTarget) => void;
   onSendSms: (build: SmsTemplateBuilder) => void;
   onHeroVisibilityChange: (isVisible: boolean) => void;
   isActionLoading: boolean;
@@ -79,6 +86,7 @@ function FieldSalesReport({
   }
 
   const repayment = hasRepaymentPlan(main) ? main.repayment : null;
+  const adjustTarget = resolveAdjustTarget(analysis, main);
   const monthlyComparison = repayment
     ? buildMonthlyComparison(analysis, repayment)
     : null;
@@ -88,6 +96,10 @@ function FieldSalesReport({
       <FieldSalesHero
         analysis={analysis}
         main={main}
+        onAdjustRepayment={
+          adjustTarget ? () => onAdjustRepayment(adjustTarget) : null
+        }
+        isActionLoading={isActionLoading}
         onVisibilityChange={onHeroVisibilityChange}
       />
       <div className="mx-auto mt-3 flex w-full max-w-[960px] flex-col gap-3 md:mt-4 md:gap-4">
@@ -114,7 +126,11 @@ function FieldSalesReport({
         <FieldSalesProcedureComparison main={main} procedures={analysis.procedures} />
 
         {analysis.unsecuredDebt > 0 ? (
-          <FieldSalesPlanComparison analysisId={analysis.id} debtWon={analysis.unsecuredDebt} />
+          <FieldSalesPlanComparison
+            analysisId={analysis.id}
+            debtWon={analysis.unsecuredDebt}
+            defaultBalanceWon={resolveDefaultBalance(analysis, main)}
+          />
         ) : null}
 
         <FieldSalesProcedureGuide
@@ -138,7 +154,8 @@ export default function FieldSalesContent({ analysisId }: { analysisId: string }
   const { data: analysis, isPending, isError } = useFieldSalesAnalysis(analysisId, canView);
   const main = useMemo(() => (analysis ? resolveMainProcedure(analysis) : null), [analysis]);
   const { guides, settled: isGuideSettled } = useProcedureGuides(main !== null);
-  const { openDebtEditor, openSms, isLoading, modals } = useFieldSalesActions(analysisId);
+  const { openDebtEditor, openRepaymentEditor, openSms, isLoading, modals } =
+    useFieldSalesActions(analysisId);
 
   const [isHeroVisible, setIsHeroVisible] = useState(true);
 
@@ -210,6 +227,7 @@ export default function FieldSalesContent({ analysisId }: { analysisId: string }
               main={main}
               guides={guides}
               onEditDebt={openDebtEditor}
+              onAdjustRepayment={openRepaymentEditor}
               onSendSms={openSms}
               onHeroVisibilityChange={setIsHeroVisible}
               isActionLoading={isLoading}
