@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import AnalysisAdjustedRepaymentModal from "@/components/debt-relief/form/AnalysisAdjustedRepaymentModal";
 import DebtDetailModal from "@/components/debt-relief/result/DebtDetailModal";
 import { DebtReliefSmsModal, type SmsTemplate } from "@/components/debt-relief/result/sms";
 import { fieldSalesQueryKey } from "@/hooks/useFieldSales";
@@ -13,13 +12,14 @@ import type { AnalysisAdjustedRepaymentProcedure } from "@/types/analysis";
 import type { AnalysisFieldSales, FieldSalesProcedure } from "@/types/analysisFieldSales";
 import { isAdjustableRepaymentProcedure, type DiagnosisDetail } from "@/types/debtRelief";
 import { hasRepaymentPlan } from "./fieldSalesMetrics";
+import FieldSalesRepaymentModal, { type RepaymentValue } from "./FieldSalesRepaymentModal";
 import type { SmsTemplateBuilder } from "./fieldSalesSmsTemplates";
 
 export type RepaymentAdjustTarget = {
   procedure: AnalysisAdjustedRepaymentProcedure;
   unsecuredDebtWon: number;
   /** 조정 창을 열었을 때의 값. 지금 화면에 보이는 계획과 같다. */
-  current: { monthlyPayment: number; periodMonths: number };
+  current: RepaymentValue;
 };
 
 /** 조정 창은 기간을 연 단위로 다루므로, 총 변제액을 유지한 채 기간만 연 단위로 올린다. */
@@ -143,21 +143,17 @@ export function useFieldSalesActions(analysisId: string) {
         />
       ) : null}
       {opened?.type === "repayment" ? (
-        <AnalysisAdjustedRepaymentModal
-          open
+        <FieldSalesRepaymentModal
           procedure={opened.target.procedure}
-          unsecuredDebtWon={opened.target.unsecuredDebtWon}
-          disposableIncomeWon={opened.detail.debtStatus.monthlyAvailableIncomeWon}
+          debtWon={opened.target.unsecuredDebtWon}
           initialValue={opened.target.current}
-          adjustmentApplied={opened.detail.adjustedRepayment[opened.target.procedure] != null}
-          submitting={isSubmitting}
-          onClose={() => {
-            if (!isSubmitting) close();
-          }}
+          isAdjusted={opened.detail.adjustedRepayment[opened.target.procedure] != null}
+          isSubmitting={isSubmitting}
+          onClose={close}
           onReset={() =>
             void saveRepayment(opened.target.procedure, { monthlyPayment: null, periodMonths: null })
           }
-          onConfirm={(value) => void saveRepayment(opened.target.procedure, value)}
+          onSave={(value) => void saveRepayment(opened.target.procedure, value)}
         />
       ) : null}
       {opened?.type === "sms" ? (

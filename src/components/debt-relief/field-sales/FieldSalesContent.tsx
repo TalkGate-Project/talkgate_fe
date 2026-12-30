@@ -87,6 +87,7 @@ function FieldSalesReport({
 
   const repayment = hasRepaymentPlan(main) ? main.repayment : null;
   const adjustTarget = resolveAdjustTarget(analysis, main);
+  const handleAdjustRepayment = adjustTarget ? () => onAdjustRepayment(adjustTarget) : null;
   const monthlyComparison = repayment
     ? buildMonthlyComparison(analysis, repayment)
     : null;
@@ -96,9 +97,7 @@ function FieldSalesReport({
       <FieldSalesHero
         analysis={analysis}
         main={main}
-        onAdjustRepayment={
-          adjustTarget ? () => onAdjustRepayment(adjustTarget) : null
-        }
+        onAdjustRepayment={handleAdjustRepayment}
         isActionLoading={isActionLoading}
         onVisibilityChange={onHeroVisibilityChange}
       />
@@ -128,8 +127,9 @@ function FieldSalesReport({
         {analysis.unsecuredDebt > 0 ? (
           <FieldSalesPlanComparison
             analysisId={analysis.id}
-            debtWon={analysis.unsecuredDebt}
             defaultBalanceWon={resolveDefaultBalance(analysis, main)}
+            onAdjustRepayment={handleAdjustRepayment}
+            isAdjustLoading={isActionLoading}
           />
         ) : null}
 

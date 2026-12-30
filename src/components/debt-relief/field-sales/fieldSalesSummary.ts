@@ -18,12 +18,7 @@ import {
   toPercent,
 } from "./fieldSalesMetrics";
 import type { DebtProjection } from "./fieldSalesProjection";
-import {
-  calculatePlan,
-  LONG_TERM_MONTHS,
-  toBalancePercent,
-  type PlanTerms,
-} from "./planComparison";
+import { calculatePlan, type PlanTerms } from "./planComparison";
 
 // 화면과 PDF가 같은 문구·수치를 쓰도록 표시용 값을 여기서만 만든다.
 
@@ -35,7 +30,9 @@ export const ESTIMATE_DISCLAIMER =
 export const OUTDATED_PLAN_NOTICE =
   "채무가 바뀌기 전 금액으로 계산한 결과예요. 다시 계산하면 달라질 수 있어요.";
 
-function formatKoreanYearMonth(date: Date): string {
+/** 지금부터 periodMonths개월 동안 갚을 때 끝나는 달 */
+export function describeCompletion(periodMonths: number): string {
+  const date = addMonths(new Date(), periodMonths);
   return `${date.getFullYear()}년 ${date.getMonth() + 1}월`;
 }
 
@@ -96,7 +93,7 @@ export function buildJourneySummary(
   const notes = [comparisonNote, interestNote].filter((note) => note !== null);
   return {
     caption: `${RECOMMENDED_PROCEDURE_LABEL[main.procedure]} 예상 계획`,
-    endLabel: formatKoreanYearMonth(addMonths(new Date(), periodMonths)),
+    endLabel: describeCompletion(periodMonths),
     facts: [
       ...(expectedExemption > 0
         ? [{ label: "원금 감면율", value: `${toPercent(expectedExemption, principal)}%` }]
@@ -298,23 +295,38 @@ export function buildDebtChange(
   };
 }
 
-export function buildPlanRows(balanceWon: number, debtWon: number, terms: PlanTerms): FactRow[] {
-  const { longTermWon, totalFeeWon } = calculatePlan(balanceWon, terms);
+/** 만원으로 나누어떨어지지 않는 수임료도 합계와 맞도록 남는 금액까지 표시한다. (예: 247만 5,000원) */
+function formatFullWon(won: number): string {
+  if (won < MANWON) return formatMonthlyWon(won);
+  const remainder = won % MANWON;
+  if (remainder === 0) return formatExactDebtWon(won);
+  return `${formatExactDebtWon(won - remainder).replace(/원$/, "")} ${formatMonthlyWon(remainder)}`;
+}
+
+export function buildPlanRows(terms: PlanTerms): FactRow[] {
   return [
     {
-      label: `총 변제액 (${terms.repaymentMonths}개월)`,
-      value: formatExactDebtWon(balanceWon),
+      label: "완료 예상 시점",
+      value: describeCompletion(terms.rehabilitationMonths + terms.repaymentMonths),
     },
-    { label: `8년 환산 (월 × ${LONG_TERM_MONTHS}개월)`, value: formatExactDebtWon(longTermWon) },
-    { label: "채무 대비", value: `${toBalancePercent(balanceWon, debtWon)}%` },
     {
       label: "수임료",
       value: `월 ${formatMonthlyWon(terms.feeMonthlyWon)} × ${terms.feeMonths}개월`,
     },
-    { label: "수임료 합계", value: formatMonthlyWon(totalFeeWon) },
   ];
 }
 
-export function describePlanBasis(balanceWon: number): string {
-  return `남은 금액 ${formatExactDebtWon(balanceWon)}을 나눠 갚는 예상치예요. 8년 환산은 월 변제액을 8년간 낸다고 가정한 값이고, 이자는 포함하지 않았어요.`;
+/** 플랜 카드 맨 아래의 정리. 고객이 플랜을 끝낼 때까지 내는 돈을 수임료와 변제액으로 나눠 보여준다. */
+export function buildPlanTotal(terms: PlanTerms, defaultBalanceWon: number) {
+  const { balanceWon, totalFeeWon } = calculatePlan(terms, defaultBalanceWon);
+  // 변제액은 만원 단위로 표시하므로, 표시한 두 금액을 더하면 합계가 되도록 같은 단위로 맞춘 뒤 더한다.
+  const shownBalanceWon = roundToManwon(balanceWon);
+  return {
+    rows: [
+      { label: "총 수임료", value: formatFullWon(totalFeeWon) },
+      { label: "변제 예상 금액", value: formatFullWon(shownBalanceWon) },
+    ] satisfies FactRow[],
+    label: "최종 납부 금액",
+    value: formatFullWon(totalFeeWon + shownBalanceWon),
+  };
 }

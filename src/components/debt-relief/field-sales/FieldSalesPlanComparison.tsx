@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { AnimatedNumber, FILL_VARIANTS, RISE_VARIANTS, SectionCard } from "./FieldSalesMotion";
 import FieldSalesPlanEditModal from "./FieldSalesPlanEditModal";
 import { formatMonthlyWon } from "./fieldSalesMetrics";
-import { buildPlanRows, describePlanBasis } from "./fieldSalesSummary";
+import { buildPlanRows, buildPlanTotal, type FactRow } from "./fieldSalesSummary";
 import {
   calculatePlan,
   loadPlanTerms,
@@ -46,20 +46,30 @@ function PlanTimeline({ terms, longestMonths }: { terms: PlanTerms; longestMonth
   );
 }
 
+function PlanRow({ row }: { row: FactRow }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 leading-6">
+      <dt className="shrink-0 text-[15px] font-medium text-neutral-60">{row.label}</dt>
+      <dd className="text-right text-[16px] font-bold tracking-[-0.02em] text-foreground">
+        {row.value}
+      </dd>
+    </div>
+  );
+}
+
 function PlanCard({
   planKey,
-  balanceWon,
-  debtWon,
+  defaultBalanceWon,
   terms,
   longestMonths,
 }: {
   planKey: PlanKey;
-  balanceWon: number;
-  debtWon: number;
+  defaultBalanceWon: number;
   terms: PlanTerms;
   longestMonths: number;
 }) {
-  const { monthlyWon } = calculatePlan(balanceWon, terms);
+  const { monthlyWon } = calculatePlan(terms, defaultBalanceWon);
+  const total = buildPlanTotal(terms, defaultBalanceWon);
   return (
     <motion.article
       variants={RISE_VARIANTS}
@@ -74,14 +84,22 @@ function PlanCard({
       </p>
       <PlanTimeline terms={terms} longestMonths={longestMonths} />
       <dl className="mt-6 flex flex-col gap-3">
-        {buildPlanRows(balanceWon, debtWon, terms).map((row) => (
-          <div key={row.label} className="flex items-baseline justify-between gap-3 leading-6">
-            <dt className="shrink-0 text-[15px] font-medium text-neutral-60">{row.label}</dt>
-            <dd className="text-right text-[16px] font-bold tracking-[-0.02em] text-foreground">
-              {row.value}
-            </dd>
-          </div>
+        {buildPlanRows(terms).map((row) => (
+          <PlanRow key={row.label} row={row} />
         ))}
+      </dl>
+      <dl className="mt-6 flex flex-col gap-2 rounded-[16px] bg-card p-4 md:p-5">
+        {total.rows.map((row) => (
+          <PlanRow key={row.label} row={row} />
+        ))}
+        <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-3 border-t border-border pt-3">
+          <dt className="shrink-0 text-[15px] font-bold leading-6 text-foreground">
+            {total.label}
+          </dt>
+          <dd className="ml-auto text-right text-[22px] font-bold leading-8 tracking-[-0.03em] text-secondary-60 md:text-[24px] dark:text-secondary-20">
+            {total.value}
+          </dd>
+        </div>
       </dl>
     </motion.article>
   );
@@ -89,18 +107,20 @@ function PlanCard({
 
 export default function FieldSalesPlanComparison({
   analysisId,
-  debtWon,
   defaultBalanceWon,
+  onAdjustRepayment,
+  isAdjustLoading,
 }: {
   analysisId: number;
-  debtWon: number;
   defaultBalanceWon: number;
+  /** 변제 계획을 조정할 수 없는 절차면 null */
+  onAdjustRepayment: (() => void) | null;
+  isAdjustLoading: boolean;
 }) {
   const [terms, setTerms] = useState(() => loadPlanTerms(analysisId));
   const [isEditing, setIsEditing] = useState(false);
-  const balanceWon = terms.balanceWon ?? defaultBalanceWon;
   const longestMonths = Math.max(
-    ...PLAN_KEYS.map((planKey) => calculatePlan(balanceWon, terms[planKey]).totalMonths)
+    ...PLAN_KEYS.map((planKey) => calculatePlan(terms[planKey], defaultBalanceWon).totalMonths)
   );
 
   const handleSave = (nextTerms: PlanComparisonTerms) => {
@@ -129,23 +149,19 @@ export default function FieldSalesPlanComparison({
           <PlanCard
             key={planKey}
             planKey={planKey}
-            balanceWon={balanceWon}
-            debtWon={debtWon}
+            defaultBalanceWon={defaultBalanceWon}
             terms={terms[planKey]}
             longestMonths={longestMonths}
           />
         ))}
       </div>
 
-      <p className="mt-4 break-keep text-[13px] font-medium leading-5 text-neutral-60">
-        {describePlanBasis(balanceWon)}
-      </p>
-
       {isEditing ? (
         <FieldSalesPlanEditModal
           initialTerms={terms}
-          debtWon={debtWon}
           defaultBalanceWon={defaultBalanceWon}
+          onAdjustRepayment={onAdjustRepayment}
+          isAdjustLoading={isAdjustLoading}
           onSave={handleSave}
           onClose={() => setIsEditing(false)}
         />

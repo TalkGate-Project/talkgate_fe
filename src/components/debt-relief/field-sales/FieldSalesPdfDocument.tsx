@@ -41,8 +41,8 @@ import {
   type ReductionLabel,
   buildMonthlyComparison,
   buildPlanRows,
+  buildPlanTotal,
   buildProcedureFacts,
-  describePlanBasis,
   ESTIMATE_DISCLAIMER,
   listMainStrengths,
   type DebtChange,
@@ -225,6 +225,24 @@ const styles = StyleSheet.create({
   planName: { fontSize: 9, lineHeight, fontWeight: 600, color: colors.accent },
   planMonthly: { fontSize: 18, lineHeight: 1.4, fontWeight: 600, letterSpacing: -0.5 },
   planMonthlyUnit: { fontSize: 11, lineHeight: 1.4, fontWeight: 600, marginBottom: 2.4 },
+  planTotal: { backgroundColor: colors.card, borderRadius: 9, padding: 11, marginTop: 9 },
+  planTotalResult: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 5,
+    paddingTop: 7,
+    borderTopWidth: 0.8,
+    borderTopColor: colors.line,
+  },
+  planTotalLabel: { fontSize: 9, lineHeight, fontWeight: 600 },
+  planTotalValue: {
+    fontSize: 14,
+    lineHeight: 1.4,
+    fontWeight: 600,
+    letterSpacing: -0.4,
+    color: colors.accent,
+  },
   planBars: { flexDirection: "row", gap: 1.5, height: 7, marginTop: 11 },
   planBar: { height: 7, borderRadius: 2.5 },
   legends: { flexDirection: "row", gap: 10, marginTop: 6, marginBottom: 9 },
@@ -728,14 +746,12 @@ function ProcedureComparisonCard({
 
 function PlanPanel({
   planKey,
-  balanceWon,
-  debtWon,
+  defaultBalanceWon,
   terms,
   longestMonths,
 }: {
   planKey: PlanKey;
-  balanceWon: number;
-  debtWon: number;
+  defaultBalanceWon: number;
   terms: PlanTerms;
   longestMonths: number;
 }) {
@@ -743,13 +759,14 @@ function PlanPanel({
     { label: "개인회생", months: terms.rehabilitationMonths, color: colors.dashed },
     { label: "신복위", months: terms.repaymentMonths, color: colors.accent },
   ].filter((period) => period.months > 0);
+  const total = buildPlanTotal(terms, defaultBalanceWon);
   return (
     <View style={[styles.panel, styles.fill]}>
       <Text style={styles.planName}>플랜 {planKey}</Text>
       <View style={[styles.row, { alignItems: "flex-end", gap: 4 }]}>
         <Text style={styles.planMonthlyUnit}>월</Text>
         <Text style={styles.planMonthly}>
-          {formatMonthlyWon(calculatePlan(balanceWon, terms).monthlyWon)}
+          {formatMonthlyWon(calculatePlan(terms, defaultBalanceWon).monthlyWon)}
         </Text>
       </View>
       <View style={styles.planBars}>
@@ -777,22 +794,27 @@ function PlanPanel({
           </View>
         ))}
       </View>
-      <ListRows rows={buildPlanRows(balanceWon, debtWon, terms)} />
+      <ListRows rows={buildPlanRows(terms)} />
+      <View style={styles.planTotal}>
+        <ListRows rows={total.rows} />
+        <View style={styles.planTotalResult}>
+          <Text style={styles.planTotalLabel}>{total.label}</Text>
+          <Text style={styles.planTotalValue}>{total.value}</Text>
+        </View>
+      </View>
     </View>
   );
 }
 
 function PlanComparisonCard({
-  balanceWon,
-  debtWon,
+  defaultBalanceWon,
   planTerms,
 }: {
-  balanceWon: number;
-  debtWon: number;
+  defaultBalanceWon: number;
   planTerms: PlanComparisonTerms;
 }) {
   const longestMonths = Math.max(
-    ...PLAN_KEYS.map((planKey) => calculatePlan(balanceWon, planTerms[planKey]).totalMonths),
+    ...PLAN_KEYS.map((planKey) => calculatePlan(planTerms[planKey], defaultBalanceWon).totalMonths),
   );
   return (
     <View style={styles.card} wrap={false}>
@@ -802,14 +824,12 @@ function PlanComparisonCard({
           <PlanPanel
             key={planKey}
             planKey={planKey}
-            balanceWon={balanceWon}
-            debtWon={debtWon}
+            defaultBalanceWon={defaultBalanceWon}
             terms={planTerms[planKey]}
             longestMonths={longestMonths}
           />
         ))}
       </View>
-      <Text style={styles.note}>{describePlanBasis(balanceWon)}</Text>
     </View>
   );
 }
@@ -905,8 +925,7 @@ export default function FieldSalesPdfDocument({
         {others.length > 0 ? <ProcedureComparisonCard main={main} others={others} /> : null}
         {analysis.unsecuredDebt > 0 ? (
           <PlanComparisonCard
-            balanceWon={planTerms.balanceWon ?? resolveDefaultBalance(analysis, main)}
-            debtWon={analysis.unsecuredDebt}
+            defaultBalanceWon={resolveDefaultBalance(analysis, main)}
             planTerms={planTerms}
           />
         ) : null}
