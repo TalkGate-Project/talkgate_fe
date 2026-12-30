@@ -128,8 +128,6 @@ function FieldSalesReport({
           <FieldSalesPlanComparison
             analysisId={analysis.id}
             defaultBalanceWon={resolveDefaultBalance(analysis, main)}
-            onAdjustRepayment={handleAdjustRepayment}
-            isAdjustLoading={isActionLoading}
           />
         ) : null}
 

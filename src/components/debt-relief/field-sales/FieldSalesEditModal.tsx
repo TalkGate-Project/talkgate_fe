@@ -13,12 +13,14 @@ export function NumberField({
   label,
   unit,
   value,
+  placeholder,
   errorMessage,
   onChange,
 }: {
   label: string;
   unit: string;
   value: number | null;
+  placeholder?: string;
   errorMessage: string | null;
   onChange: (value: number | null) => void;
 }) {
@@ -39,10 +41,11 @@ export function NumberField({
           id={inputId}
           inputMode="numeric"
           autoComplete="off"
+          placeholder={placeholder}
           value={value === null ? "" : value.toLocaleString("ko-KR")}
           onChange={(event) => onChange(parseDigits(event.target.value))}
           aria-invalid={errorMessage !== null}
-          className="w-full min-w-0 bg-transparent text-right text-[16px] font-bold text-foreground outline-none"
+          className="w-full min-w-0 bg-transparent text-right text-[16px] font-bold text-foreground outline-none placeholder:text-neutral-50"
         />
         <span className="shrink-0 text-[15px] font-medium text-neutral-60">{unit}</span>
       </div>

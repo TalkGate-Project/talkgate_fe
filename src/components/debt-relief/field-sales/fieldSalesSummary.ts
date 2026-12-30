@@ -333,11 +333,11 @@ function formatFullWon(won: number): string {
 }
 
 export function buildPlanRows(terms: PlanTerms): FactRow[] {
+  const totalMonths = terms.rehabilitationMonths + terms.repaymentMonths;
   return [
-    {
-      label: "완료 예상 시점",
-      value: describeCompletion(terms.rehabilitationMonths + terms.repaymentMonths),
-    },
+    ...(totalMonths > 0
+      ? [{ label: "완료 예상 시점", value: describeCompletion(totalMonths) }]
+      : []),
     {
       label: "수임료",
       value: `월 ${formatMonthlyWon(terms.feeMonthlyWon)} × ${terms.feeMonths}개월`,
@@ -353,7 +353,7 @@ export function buildPlanTotal(terms: PlanTerms, defaultBalanceWon: number) {
   return {
     rows: [
       { label: "총 수임료", value: formatFullWon(totalFeeWon) },
-      { label: "변제 예상 금액", value: formatFullWon(shownBalanceWon) },
+      { label: "변제 금액", value: formatFullWon(shownBalanceWon) },
     ] satisfies FactRow[],
     label: "최종 납부 금액",
     value: formatFullWon(totalFeeWon + shownBalanceWon),

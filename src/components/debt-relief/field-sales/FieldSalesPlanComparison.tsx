@@ -15,32 +15,39 @@ import {
 } from "./planComparison";
 
 function PlanTimeline({ terms, longestMonths }: { terms: PlanTerms; longestMonths: number }) {
-  const toWidth = (months: number) => `${(months / longestMonths) * 100}%`;
+  const periods = [
+    {
+      label: "개인회생",
+      months: terms.rehabilitationMonths,
+      barClassName: "bg-neutral-40",
+      dotClassName: "bg-neutral-40",
+    },
+    {
+      label: "신복위",
+      months: terms.repaymentMonths,
+      barClassName: "bg-linear-to-r from-[var(--secondary-60)] to-[var(--secondary-40)]",
+      dotClassName: "bg-secondary-60 dark:bg-secondary-40",
+    },
+  ].filter((period) => period.months > 0);
+  if (periods.length === 0) return null;
   return (
     <div className="mt-6">
       <motion.div variants={FILL_VARIANTS} className="flex h-3 origin-left gap-0.5" aria-hidden>
-        {terms.rehabilitationMonths > 0 ? (
+        {periods.map((period) => (
           <div
-            className="min-w-2 rounded-[4px] bg-neutral-40 transition-[width] duration-500"
-            style={{ width: toWidth(terms.rehabilitationMonths) }}
+            key={period.label}
+            className={`min-w-2 rounded-[4px] transition-[width] duration-500 ${period.barClassName}`}
+            style={{ width: `${(period.months / longestMonths) * 100}%` }}
           />
-        ) : null}
-        <div
-          className="min-w-2 rounded-[4px] bg-linear-to-r from-[var(--secondary-60)] to-[var(--secondary-40)] transition-[width] duration-500"
-          style={{ width: toWidth(terms.repaymentMonths) }}
-        />
+        ))}
       </motion.div>
       <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[14px] font-medium leading-5 text-neutral-60">
-        {terms.rehabilitationMonths > 0 ? (
-          <li className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-neutral-40" aria-hidden />
-            개인회생 {terms.rehabilitationMonths}개월
+        {periods.map((period) => (
+          <li key={period.label} className="flex items-center gap-1.5">
+            <span className={`size-2 rounded-full ${period.dotClassName}`} aria-hidden />
+            {period.label} {period.months}개월
           </li>
-        ) : null}
-        <li className="flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-secondary-60 dark:bg-secondary-40" aria-hidden />
-          신복위 {terms.repaymentMonths}개월
-        </li>
+        ))}
       </ul>
     </div>
   );
@@ -80,7 +87,11 @@ function PlanCard({
       </h3>
       <p className="mt-1 text-[28px] font-bold leading-10 tracking-[-0.03em] text-foreground md:text-[34px] md:leading-[44px]">
         <span className="mr-1.5 text-[18px] md:text-[20px]">월</span>
-        <AnimatedNumber value={monthlyWon} format={formatMonthlyWon} />
+        {monthlyWon === null ? (
+          "-"
+        ) : (
+          <AnimatedNumber value={monthlyWon} format={formatMonthlyWon} />
+        )}
       </p>
       <PlanTimeline terms={terms} longestMonths={longestMonths} />
       <dl className="mt-6 flex flex-col gap-3">
@@ -108,14 +119,9 @@ function PlanCard({
 export default function FieldSalesPlanComparison({
   analysisId,
   defaultBalanceWon,
-  onAdjustRepayment,
-  isAdjustLoading,
 }: {
   analysisId: number;
   defaultBalanceWon: number;
-  /** 변제 계획을 조정할 수 없는 절차면 null */
-  onAdjustRepayment: (() => void) | null;
-  isAdjustLoading: boolean;
 }) {
   const [terms, setTerms] = useState(() => loadPlanTerms(analysisId));
   const [isEditing, setIsEditing] = useState(false);
@@ -160,8 +166,6 @@ export default function FieldSalesPlanComparison({
         <FieldSalesPlanEditModal
           initialTerms={terms}
           defaultBalanceWon={defaultBalanceWon}
-          onAdjustRepayment={onAdjustRepayment}
-          isAdjustLoading={isAdjustLoading}
           onSave={handleSave}
           onClose={() => setIsEditing(false)}
         />

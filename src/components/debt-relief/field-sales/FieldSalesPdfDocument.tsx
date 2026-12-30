@@ -760,13 +760,14 @@ function PlanPanel({
     { label: "신복위", months: terms.repaymentMonths, color: colors.accent },
   ].filter((period) => period.months > 0);
   const total = buildPlanTotal(terms, defaultBalanceWon);
+  const { monthlyWon } = calculatePlan(terms, defaultBalanceWon);
   return (
     <View style={[styles.panel, styles.fill]}>
       <Text style={styles.planName}>플랜 {planKey}</Text>
       <View style={[styles.row, { alignItems: "flex-end", gap: 4 }]}>
         <Text style={styles.planMonthlyUnit}>월</Text>
         <Text style={styles.planMonthly}>
-          {formatMonthlyWon(calculatePlan(terms, defaultBalanceWon).monthlyWon)}
+          {monthlyWon === null ? "-" : formatMonthlyWon(monthlyWon)}
         </Text>
       </View>
       <View style={styles.planBars}>

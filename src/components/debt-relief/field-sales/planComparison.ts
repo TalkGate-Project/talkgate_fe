@@ -6,7 +6,7 @@ export type PlanKey = "A" | "B";
 
 /** 상담 직원이 플랜마다 정하는 값. 월 변제액은 저장하지 않고 calculatePlan에서 계산한다. */
 export type PlanTerms = {
-  /** 변제 예상 금액. null이면 직원이 정하지 않은 상태로, 첫 카드의 총 변제액을 따라간다. */
+  /** 변제 금액. null이면 직원이 정하지 않은 상태로, 첫 카드의 총 변제액을 따라간다. */
   balanceWon: number | null;
   rehabilitationMonths: number;
   repaymentMonths: number;
@@ -28,7 +28,7 @@ type NumberLimit = { min: number; max: number };
 export const PLAN_TERM_LIMITS: Record<keyof PlanTerms, NumberLimit> = {
   balanceWon: { min: 1, max: 9_999_999_999 },
   rehabilitationMonths: { min: 0, max: 60 },
-  repaymentMonths: { min: 1, max: 120 },
+  repaymentMonths: { min: 0, max: 120 },
   feeMonthlyWon: { min: 0, max: 100_000_000 },
   feeMonths: { min: 1, max: 60 },
 };
@@ -53,7 +53,7 @@ function parsePlanTerms(value: unknown, sharedBalance: unknown): PlanTerms | nul
   };
 }
 
-/** 직원이 변제 예상 금액을 정하지 않았을 때의 값. 첫 카드에 변제 계획이 있으면 그 총 변제액과 맞춘다. */
+/** 직원이 변제 금액을 정하지 않았을 때의 값. 첫 카드에 변제 계획이 있으면 그 총 변제액과 맞춘다. */
 export function resolveDefaultBalance(
   analysis: Pick<AnalysisFieldSales, "unsecuredDebt">,
   main: FieldSalesProcedure
@@ -63,14 +63,22 @@ export function resolveDefaultBalance(
 }
 
 /**
- * 월 변제액은 플랜에 넣은 변제 예상 금액이 아니라 첫 카드의 총 변제액(defaultBalanceWon)으로 계산한다.
- * 그래서 변제 예상 금액을 따로 넣으면 월 변제액 × 기간과 다를 수 있다. 이자는 포함하지 않는다.
+ * 변제 금액을 신복위 변제 기간으로 나눈 월 변제액. 이자는 포함하지 않는다.
+ * 신복위 없이 개인회생만 진행하는 플랜은 개인회생 기간으로 나누고, 기간이 모두 0이면 나눌 수 없어 null이다.
  */
+export function calculateMonthlyWon(
+  balanceWon: number,
+  { rehabilitationMonths, repaymentMonths }: Pick<PlanTerms, "rehabilitationMonths" | "repaymentMonths">
+): number | null {
+  const payingMonths = repaymentMonths || rehabilitationMonths;
+  return payingMonths > 0 ? Math.round(balanceWon / payingMonths) : null;
+}
+
 export function calculatePlan(terms: PlanTerms, defaultBalanceWon: number) {
   const balanceWon = terms.balanceWon ?? defaultBalanceWon;
   return {
     balanceWon,
-    monthlyWon: Math.round(defaultBalanceWon / terms.repaymentMonths),
+    monthlyWon: calculateMonthlyWon(balanceWon, terms),
     totalFeeWon: terms.feeMonthlyWon * terms.feeMonths,
     totalMonths: terms.rehabilitationMonths + terms.repaymentMonths,
   };
