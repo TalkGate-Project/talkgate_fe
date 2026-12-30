@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
+import FieldSalesAdjustButton from "./FieldSalesAdjustButton";
 import { AnimatedNumber, FILL_VARIANTS, RISE_VARIANTS, SectionCard } from "./FieldSalesMotion";
 import FieldSalesPlanEditModal from "./FieldSalesPlanEditModal";
 import { formatMonthlyWon } from "./fieldSalesMetrics";
@@ -141,14 +142,7 @@ export default function FieldSalesPlanComparison({
       <FieldSalesSectionTitle
         {...SECTION_COPY.plans}
         action={
-          <button
-            type="button"
-            onClick={() => setIsEditing(true)}
-            aria-label="플랜 수정"
-            className="h-9 shrink-0 cursor-pointer rounded-[10px] bg-neutral-20 px-3.5 text-[14px] font-semibold text-neutral-70 transition-opacity hover:opacity-80"
-          >
-            수정
-          </button>
+          <FieldSalesAdjustButton label="플랜 수정" onClick={() => setIsEditing(true)} />
         }
       />
 

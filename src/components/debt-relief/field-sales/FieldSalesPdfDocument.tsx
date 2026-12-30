@@ -88,6 +88,10 @@ const CONTENT_WIDTH = PAGE_WIDTH - PAGE_MARGIN * 2 - CARD_PADDING * 2;
 const CHART = { width: CONTENT_WIDTH, height: 126 };
 /** 0원 높이에 놓이는 점이 잘리지 않도록 그림 아래로 더 두는 자리 */
 const CHART_BLEED = 8;
+/** 감면 글자가 차지하는 높이 */
+const REDUCTION_HEIGHT = { withDetail: 38, withoutDetail: 27 };
+/** 점 중심부터 금액 라벨 위쪽 끝까지의 거리 */
+const PILL_OFFSET = { before: 33, after: 37 };
 const DONUT_SIZE = 98;
 const DONUT_STROKE = 8.5;
 const DONUT_RADIUS = (DONUT_SIZE - DONUT_STROKE) / 2;
@@ -128,11 +132,11 @@ const styles = StyleSheet.create({
   accentText: { color: colors.accent },
   chart: { width: CHART.width, height: CHART.height, marginTop: 26 },
   layer: { position: "absolute", top: 0, left: 0 },
-  dropLabel: { position: "absolute" },
-  dropCaption: { fontSize: 8.5, lineHeight: 1.4, color: colors.muted },
+  dropLabel: { position: "absolute", alignItems: "flex-end" },
+  dropCaption: { fontSize: 8.5, lineHeight: 1.25, color: colors.muted },
   dropAmount: {
     fontSize: 14,
-    lineHeight: 1.35,
+    lineHeight: 1.2,
     fontWeight: 600,
     letterSpacing: -0.3,
     color: colors.accent,
@@ -360,14 +364,14 @@ function JourneyChart({
 }) {
   const { months, adjusted, unadjusted } = projection;
   const geometry = buildJourneyGeometry(projection, 1, CHART);
-  const { toX, toY, startX, endX, bottomY, principalY, adjustedStartY } = geometry;
-  const adjustedEndY = toY(adjusted[months]);
-  const unadjustedEndY = unadjusted ? toY(unadjusted[months]) : null;
-  const reductionPosition = {
-    between: { top: (principalY + adjustedStartY) / 2 - (reduction?.detail ? 22 : 16) },
-    below: { bottom: 0 },
-    above: { top: 0 },
-  }[geometry.reductionPlacement];
+  const { toX, toAdjustedY, toUnadjustedY, startX, endX, bottomY, principalY } = geometry;
+  const adjustedEndY = toAdjustedY(adjusted[months]);
+  const unadjustedEndY = unadjusted ? toUnadjustedY(unadjusted[months]) : null;
+  const reductionHeight = reduction?.detail
+    ? REDUCTION_HEIGHT.withDetail
+    : REDUCTION_HEIGHT.withoutDetail;
+  const reductionTop =
+    (geometry.comparisonEndY + bottomY - PILL_OFFSET.after - reductionHeight) / 2;
   const pillRight = CHART.width - endX - 9;
 
   return (
@@ -434,7 +438,7 @@ function JourneyChart({
           <Circle cx={endX} cy={adjustedEndY} r={3} fill={colors.accent} />
         </Svg>
         {reduction ? (
-          <View style={[styles.dropLabel, { left: startX + 9 }, reductionPosition]}>
+          <View style={[styles.dropLabel, { right: CHART.width - endX + 8, top: reductionTop }]}>
             <Text style={styles.dropCaption}>{reduction.caption}</Text>
             <Text style={styles.dropAmount}>{reduction.amount}</Text>
             {reduction.detail ? (
@@ -444,13 +448,13 @@ function JourneyChart({
         ) : null}
         {unadjusted && unadjustedEndY !== null ? (
           <View
-            style={[styles.pill, styles.pillBefore, { right: pillRight, top: unadjustedEndY - 33 }]}
+            style={[styles.pill, styles.pillBefore, { right: pillRight, top: unadjustedEndY - PILL_OFFSET.before }]}
           >
             <Text style={styles.pillLabel}>기존</Text>
             <Text style={styles.pillAmount}>{formatBalance(unadjusted[months])}</Text>
           </View>
         ) : null}
-        <View style={[styles.pill, styles.pillAfter, { right: pillRight, top: bottomY - 37 }]}>
+        <View style={[styles.pill, styles.pillAfter, { right: pillRight, top: bottomY - PILL_OFFSET.after }]}>
           <Text style={[styles.pillAmount, { color: "#ffffff" }]}>
             {formatBalance(adjusted[months])}
           </Text>

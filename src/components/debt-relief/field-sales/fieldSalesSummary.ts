@@ -152,7 +152,7 @@ export function listMainStrengths(
 /** 고객마다 달라지지 않는 섹션의 제목 */
 export const SECTION_COPY = {
   procedures: { name: "절차 비교", headline: "절차마다 이렇게 달라요" },
-  plans: { name: "플랜 비교", headline: "두 가지 플랜을 준비했어요" },
+  plans: { name: "플랜 비교", headline: "최종 납부 금액을 비교해보세요" },
   successCases: { name: "성공사례", headline: "이렇게 달라질 수 있어요" },
 };
 

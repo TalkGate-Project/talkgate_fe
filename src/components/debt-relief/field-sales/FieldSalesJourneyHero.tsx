@@ -1,10 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from "react";
 import { animate, motion, useReducedMotion, type AnimationPlaybackControls } from "framer-motion";
 import type {
   AnalysisFieldSales,
   FieldSalesProcedure,
   FieldSalesRepayment,
 } from "@/types/analysisFieldSales";
+import FieldSalesAdjustButton from "./FieldSalesAdjustButton";
 import {
   buildJourneyGeometry,
   END_X,
@@ -20,8 +21,13 @@ import { buildJourneySummary, type ReductionLabel } from "./fieldSalesSummary";
 const DROP_SECONDS = 1;
 const SWEEP_SECONDS = 3;
 const GLIDE_SECONDS = 0.7;
+/** 터치한 뒤 다시 재생 버튼을 보여주는 시간 */
+const TOUCH_REPLAY_MS = 2500;
 /** 조정한 쪽 점이 이보다 아래(%)에 있으면 금액 라벨을 점 위에, 아니면 점 아래에 붙인다 */
 const LABEL_FLIP_Y = 76;
+/** 완료 지점에서 조정 후 금액 라벨이 차지하는 높이 (점 중심부터 라벨 위쪽 끝까지) */
+const END_LABEL_HEIGHT = "64px";
+
 function describeElapsed(month: number): string {
   if (month === 0) return "지금";
   const years = Math.floor(month / 12);
@@ -173,6 +179,31 @@ function DragHandle({ x, y, isFinished }: { x: number; y: number; isFinished: bo
   );
 }
 
+/** 그래프에 마우스를 올리거나 터치하면 가운데에 나타나는 다시 재생 버튼. 손잡이를 끄는 동안에는 숨긴다. */
+function ReplayButton({ isShown, onClick }: { isShown: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="그래프 다시 재생"
+      title="다시 재생"
+      className={`absolute left-1/2 top-1/2 grid size-12 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-white text-secondary-60 shadow-[0_0_0_1px_rgb(15_23_42/0.05),0_6px_20px_rgb(29_79_215/0.25)] transition-opacity duration-200 focus-visible:opacity-100 group-hover/chart:pointer-events-auto group-hover/chart:opacity-100 group-has-[input:active]/chart:pointer-events-none group-has-[input:active]/chart:opacity-0 md:size-14 ${
+        isShown ? "opacity-100" : "pointer-events-none opacity-0"
+      }`}
+    >
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden>
+        <path
+          d="M5 12A7 7 0 1 0 7.6 6.55M7.8 3V7H11.8"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
 function JourneyChart({
   projection,
   reduction,
@@ -180,6 +211,7 @@ function JourneyChart({
   month,
   isPlayed,
   onSelect,
+  onReplay,
 }: {
   projection: DebtProjection;
   reduction: ReductionLabel | null;
@@ -187,54 +219,64 @@ function JourneyChart({
   month: number;
   isPlayed: boolean;
   onSelect: (month: number) => void;
+  /** 움직임을 줄이도록 설정한 기기에서는 null */
+  onReplay: (() => void) | null;
 }) {
+  const [isTouched, setIsTouched] = useState(false);
+  const touchTimerRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(touchTimerRef.current), []);
+
+  const showReplayAfterTouch = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch") return;
+    window.clearTimeout(touchTimerRef.current);
+    setIsTouched(true);
+    touchTimerRef.current = window.setTimeout(() => setIsTouched(false), TOUCH_REPLAY_MS);
+  };
+
   const clipId = useId();
   const strokeId = useId();
   const fillId = useId();
   const { months, principalWon, adjusted, unadjusted } = projection;
   const {
     toX,
-    toY,
+    toAdjustedY,
+    toUnadjustedY,
     bottomY,
     principalY,
-    adjustedStartY,
     dropY,
     dropWon,
-    reductionPlacement,
     adjustedPath,
     adjustedAreaPath,
     unadjustedPath,
+    comparisonEndY,
   } = buildJourneyGeometry(projection, drop);
 
   const progress = month / months;
   const headX = toX(month);
-  const adjustedY = month === 0 ? dropY : toY(readBalance(adjusted, month));
-  const unadjustedY = unadjusted ? toY(readBalance(unadjusted, month)) : null;
+  const adjustedY = month === 0 ? dropY : toAdjustedY(readBalance(adjusted, month));
+  const unadjustedY = unadjusted ? toUnadjustedY(readBalance(unadjusted, month)) : null;
 
   const adjustedWon =
     month === 0 ? principalWon - dropWon * drop : readBalance(adjusted, month);
   const unadjustedWon = unadjusted ? readBalance(unadjusted, month) : null;
   const labelPlacement = adjustedY > LABEL_FLIP_Y ? "above" : "below";
-  // 감면 글자는 금액 라벨이 지나가는 앞쪽 구간에서 겹치므로 숨긴다. 좁은 화면일수록 그 구간이 길다.
-  // 처음 재생할 때는 "지금"에서 잠깐 보였다 사라지지 않도록, 그 구간을 지난 뒤 한 번만 나타나게 한다.
-  const isClearAtStart = isPlayed && month === 0 && labelPlacement === "below";
+  // 감면 글자는 완료 지점 옆에 있으므로 금액 라벨이 그 앞을 지나는 동안 숨긴다. 좁은 화면일수록 그 구간이 길다.
+  // 처음 재생할 때는 완료 지점에 닿은 뒤 한 번만 나타나게 한다.
   const dropLabelVisibility =
-    isClearAtStart || progress >= 0.9
+    progress >= 0.98
       ? ""
-      : progress >= 0.3
+      : isPlayed && progress <= 0.55
         ? "opacity-0 md:opacity-100"
         : "opacity-0";
   // 다시 재생할 때 남아 있던 감면 글자가 금액 라벨과 겹치지 않도록 처음에는 서서히가 아니라 바로 지운다.
   const dropLabelTransition = !isPlayed && month === 0 ? "" : "transition-opacity duration-500";
-  const reductionPosition = {
-    between: { top: `${(principalY + adjustedStartY) / 2}%`, transform: "translateY(-50%)" },
-    below: { bottom: "2%" },
-    above: { top: 0 },
-  }[reductionPlacement];
   const roundedMonth = Math.round(month);
 
   return (
-    <div className="relative h-[230px] rounded-[12px] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-secondary-60 md:h-[clamp(230px,calc(125vh-715px),380px)]">
+    <div
+      onPointerUp={showReplayAfterTouch}
+      className="group/chart relative h-[230px] rounded-[12px] has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-4 has-[input:focus-visible]:outline-secondary-60 md:h-[clamp(230px,calc(125vh-715px),380px)]"
+    >
       <div
         className="absolute inset-0 [mask-image:linear-gradient(to_right,transparent,black_11%)]"
         aria-hidden
@@ -307,15 +349,20 @@ function JourneyChart({
 
       {reduction ? (
         <p
-          className={`absolute whitespace-nowrap text-[13px] font-medium leading-5 text-neutral-60 md:text-[15px] ${dropLabelTransition} ${dropLabelVisibility}`}
-          style={{ left: `calc(${START_X}% + 14px)`, ...reductionPosition }}
+          className={`absolute -translate-y-1/2 whitespace-nowrap text-right text-[13px] font-medium leading-5 text-neutral-60 md:text-[15px] ${dropLabelTransition} ${
+            isTouched ? "opacity-0" : dropLabelVisibility
+          }`}
+          style={{
+            right: `calc(${100 - END_X}% + 14px)`,
+            top: `calc((${comparisonEndY}% + ${bottomY}% - ${END_LABEL_HEIGHT}) / 2)`,
+          }}
         >
           {reduction.caption}
-          <span className="block text-[17px] font-bold leading-6 tracking-[-0.03em] tabular-nums text-secondary-60 md:text-[24px] md:leading-8 dark:text-secondary-20">
+          <span className="block text-[17px] font-bold leading-[22px] tracking-[-0.03em] tabular-nums text-secondary-60 md:text-[24px] md:leading-7 dark:text-secondary-20">
             {reduction.amount}
           </span>
           {reduction.detail ? (
-            <span className="block text-[12px] font-normal leading-5 tabular-nums md:text-[14px] md:leading-6">
+            <span className="block text-[12px] font-normal leading-[18px] tabular-nums md:text-[14px] md:leading-5">
               {reduction.detail}
             </span>
           ) : null}
@@ -374,6 +421,7 @@ function JourneyChart({
         className="absolute inset-y-0 m-0 h-full cursor-ew-resize touch-pan-y opacity-0"
         style={{ left: `${START_X}%`, width: `${END_X - START_X}%` }}
       />
+      {isPlayed && onReplay ? <ReplayButton isShown={isTouched} onClick={onReplay} /> : null}
     </div>
   );
 }
@@ -421,28 +469,6 @@ function TimeButtons({
   );
 }
 
-function ReplayButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label="그래프 다시보기"
-      title="다시보기"
-      className="grid size-9 cursor-pointer place-items-center rounded-[10px] text-neutral-60 transition-colors hover:bg-neutral-20 hover:text-foreground"
-    >
-      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden>
-        <path
-          d="M4 10A6 6 0 1 0 6.2 5.35M6.5 2.5V5.75H9.75"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </button>
-  );
-}
-
 /** 같은 돈을 낼 때 빚이 언제 끝나는지를 시간에 따라 보여주는 첫 카드의 내용 */
 export default function FieldSalesJourneyHero({
   analysis,
@@ -475,24 +501,18 @@ export default function FieldSalesJourneyHero({
   return (
     <>
       <div className="relative">
-        <p className="break-keep pr-16 text-[15px] font-medium leading-6 text-neutral-60 md:pr-28 md:text-[17px] md:leading-7">
+        <p className="break-keep pr-12 text-[15px] font-medium leading-6 text-neutral-60 md:text-[17px] md:leading-7">
           {analysis.customerName}님의 {caption}
         </p>
-        {/* 좁은 화면에서는 버튼을 세로로 쌓아 제목이 두 줄로 밀리지 않게 한다. */}
-        <div className="absolute -top-1.5 right-0 flex flex-col-reverse items-end gap-1 md:flex-row md:items-center">
-          {replay ? <ReplayButton onClick={replay} /> : null}
-          {onAdjust ? (
-            <button
-              type="button"
+        {onAdjust ? (
+          <div className="absolute -top-1.5 right-0">
+            <FieldSalesAdjustButton
+              label="변제 계획 조정"
               onClick={onAdjust}
               disabled={isAdjustLoading}
-              aria-label="변제 계획 조정"
-              className="h-9 cursor-pointer rounded-[10px] bg-neutral-20 px-3.5 text-[14px] font-semibold text-neutral-70 transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              조정
-            </button>
-          ) : null}
-        </div>
+            />
+          </div>
+        ) : null}
       </div>
       <h2 className="mt-1 text-[28px] font-extrabold leading-[1.3] tracking-[-0.04em] md:text-[44px]">
         <span className="inline-block whitespace-nowrap">
@@ -514,6 +534,7 @@ export default function FieldSalesJourneyHero({
           month={month}
           isPlayed={isPlayed}
           onSelect={selectMonth}
+          onReplay={replay}
         />
         <TimeButtons
           months={months}
