@@ -24,7 +24,14 @@ import type {
   FieldSalesProcedure,
   FieldSalesRepayment,
 } from "@/types/analysisFieldSales";
-import { buildJourneyGeometry, formatBalance, listTimeMarks } from "./fieldSalesJourney";
+import {
+  BALANCE_TITLE,
+  buildJourneyGeometry,
+  formatBalance,
+  getAdjustedName,
+  listTimeMarks,
+  UNADJUSTED_NAME,
+} from "./fieldSalesJourney";
 import {
   buildDebtSlices,
   type DebtSlice,
@@ -92,7 +99,9 @@ const CHART_BLEED = 8;
 /** 감면 글자가 차지하는 높이 */
 const REDUCTION_HEIGHT = { withDetail: 38, withoutDetail: 27 };
 /** 점 중심부터 금액 라벨 위쪽 끝까지의 거리 */
-const PILL_OFFSET = { before: 33, after: 37 };
+const PILL_OFFSET = { before: 46, after: 50 };
+const PILL_HEIGHT = 37;
+const PILL_PADDING = 11;
 const DONUT_SIZE = 98;
 const DONUT_STROKE = 8.5;
 const DONUT_RADIUS = (DONUT_SIZE - DONUT_STROKE) / 2;
@@ -131,7 +140,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   accentText: { color: colors.accent },
-  chart: { width: CHART.width, height: CHART.height, marginTop: 26 },
+  chart: { width: CHART.width, height: CHART.height, marginTop: 36 },
   layer: { position: "absolute", top: 0, left: 0 },
   dropLabel: { position: "absolute", alignItems: "flex-end" },
   dropCaption: { fontSize: 8.5, lineHeight: 1.25, color: colors.muted },
@@ -142,18 +151,18 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
     color: colors.accent,
   },
+  pillColumn: { position: "absolute" },
   pill: {
-    position: "absolute",
-    height: 24,
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 12,
-    paddingHorizontal: 11,
+    height: PILL_HEIGHT,
+    alignItems: "flex-end",
+    justifyContent: "center",
+    borderRadius: 10,
+    paddingHorizontal: PILL_PADDING,
   },
   pillBefore: { backgroundColor: colors.card, borderWidth: 0.8, borderColor: colors.line },
   pillAfter: { backgroundColor: colors.accent },
-  pillLabel: { fontSize: 8.5, lineHeight: 1.2, color: colors.muted, marginRight: 5 },
-  pillAmount: { fontSize: 11, lineHeight: 1.2, fontWeight: 600, letterSpacing: -0.2 },
+  pillLabel: { fontSize: 8, lineHeight: 1.2, color: colors.muted, marginBottom: 1.5 },
+  pillAmount: { fontSize: 13, lineHeight: 1.2, fontWeight: 600, letterSpacing: -0.4 },
   timeline: { height: 20, marginTop: 9 },
   timeMark: {
     position: "absolute",
@@ -367,6 +376,32 @@ function HeroFacts({ facts }: { facts: FactRow[] }) {
   );
 }
 
+function BalancePill({
+  name,
+  won,
+  isAdjusted = false,
+  marginBottom = 0,
+}: {
+  name: string;
+  won: number;
+  isAdjusted?: boolean;
+  marginBottom?: number;
+}) {
+  return (
+    <View
+      style={[styles.pill, isAdjusted ? styles.pillAfter : styles.pillBefore, { marginBottom }]}
+    >
+      <Text style={[styles.pillLabel, isAdjusted ? { color: "#d6e2fd" } : {}]}>
+        <Text style={{ fontWeight: 600, color: isAdjusted ? "#ffffff" : colors.ink }}>{name}</Text>{" "}
+        {BALANCE_TITLE}
+      </Text>
+      <Text style={[styles.pillAmount, isAdjusted ? { color: "#ffffff" } : {}]}>
+        {formatBalance(won)}
+      </Text>
+    </View>
+  );
+}
+
 /** 화면의 첫 카드 그래프를 재생이 끝난 "완료" 시점의 모습으로 그린다. */
 function JourneyChart({
   projection,
@@ -383,9 +418,17 @@ function JourneyChart({
   const reductionHeight = reduction?.detail
     ? REDUCTION_HEIGHT.withDetail
     : REDUCTION_HEIGHT.withoutDetail;
+  const adjustedPillTop = bottomY - PILL_OFFSET.after;
+  const pillColumnTop =
+    unadjustedEndY === null ? adjustedPillTop : unadjustedEndY - PILL_OFFSET.before;
+  // 완료 지점의 두 라벨 사이 한가운데
   const reductionTop =
-    (geometry.comparisonEndY + bottomY - PILL_OFFSET.after - reductionHeight) / 2;
-  const pillRight = CHART.width - endX - 9;
+    ((unadjustedEndY === null
+      ? geometry.comparisonEndY
+      : unadjustedEndY - PILL_OFFSET.before + PILL_HEIGHT) +
+      adjustedPillTop -
+      reductionHeight) /
+    2;
 
   return (
     <View>
@@ -451,7 +494,7 @@ function JourneyChart({
           <Circle cx={endX} cy={adjustedEndY} r={3} fill={colors.accent} />
         </Svg>
         {reduction ? (
-          <View style={[styles.dropLabel, { right: CHART.width - endX + 8, top: reductionTop }]}>
+          <View style={[styles.dropLabel, { right: CHART.width - endX + PILL_PADDING, top: reductionTop }]}>
             <Text style={styles.dropCaption}>{reduction.caption}</Text>
             <Text style={styles.dropAmount}>{reduction.amount}</Text>
             {reduction.detail ? (
@@ -459,18 +502,20 @@ function JourneyChart({
             ) : null}
           </View>
         ) : null}
-        {unadjusted && unadjustedEndY !== null ? (
-          <View
-            style={[styles.pill, styles.pillBefore, { right: pillRight, top: unadjustedEndY - PILL_OFFSET.before }]}
-          >
-            <Text style={styles.pillLabel}>기존</Text>
-            <Text style={styles.pillAmount}>{formatBalance(unadjusted[months])}</Text>
-          </View>
-        ) : null}
-        <View style={[styles.pill, styles.pillAfter, { right: pillRight, top: bottomY - PILL_OFFSET.after }]}>
-          <Text style={[styles.pillAmount, { color: "#ffffff" }]}>
-            {formatBalance(adjusted[months])}
-          </Text>
+        {/* 한 열에 담아 두 라벨의 폭을 같게 한다. */}
+        <View style={[styles.pillColumn, { right: CHART.width - endX, top: pillColumnTop }]}>
+          {unadjusted && unadjustedEndY !== null ? (
+            <BalancePill
+              name={UNADJUSTED_NAME}
+              won={unadjusted[months]}
+              marginBottom={adjustedPillTop - pillColumnTop - PILL_HEIGHT}
+            />
+          ) : null}
+          <BalancePill
+            name={getAdjustedName(geometry.dropWon)}
+            won={adjusted[months]}
+            isAdjusted
+          />
         </View>
       </View>
       <View style={styles.timeline}>

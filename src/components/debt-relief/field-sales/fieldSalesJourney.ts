@@ -23,6 +23,15 @@ const MAX_YEAR_MARKS = 4;
 const YEAR_STEPS = [1, 2, 3, 5];
 const LAST_YEAR_MARK_RATIO = 0.8;
 
+/** 금액 라벨의 항목명. 어느 쪽인지("기존"·"탕감 후")는 이어 읽히지 않도록 떼어서 적는다. */
+export const BALANCE_TITLE = "남은 채무";
+export const UNADJUSTED_NAME = "기존";
+
+/** 원금 감면이 없는 절차에는 "탕감"이라는 말을 쓰지 않는다. */
+export function getAdjustedName(dropWon: number): string {
+  return dropWon > 0 ? "탕감 후" : "조정 후";
+}
+
 export function formatBalance(won: number): string {
   return won < 5_000 ? "0원" : formatExactDebtWon(won);
 }

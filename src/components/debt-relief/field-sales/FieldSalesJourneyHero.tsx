@@ -7,12 +7,15 @@ import type {
 } from "@/types/analysisFieldSales";
 import FieldSalesAdjustButton from "./FieldSalesAdjustButton";
 import {
+  BALANCE_TITLE,
   buildJourneyGeometry,
   END_X,
   formatBalance,
+  getAdjustedName,
   listTimeMarks,
   START_X,
   type TimeMark,
+  UNADJUSTED_NAME,
 } from "./fieldSalesJourney";
 import { formatMonthlyWon } from "./fieldSalesMetrics";
 import { buildDebtProjection, readBalance, type DebtProjection } from "./fieldSalesProjection";
@@ -24,9 +27,11 @@ const GLIDE_SECONDS = 0.7;
 /** 터치한 뒤 다시 재생 버튼을 보여주는 시간 */
 const TOUCH_REPLAY_MS = 2500;
 /** 조정한 쪽 점이 이보다 아래(%)에 있으면 금액 라벨을 점 위에, 아니면 점 아래에 붙인다 */
-const LABEL_FLIP_Y = 76;
-/** 완료 지점에서 조정 후 금액 라벨이 차지하는 높이 (점 중심부터 라벨 위쪽 끝까지) */
-const END_LABEL_HEIGHT = "64px";
+const LABEL_FLIP_Y = 68;
+/** 점 중심에서 금액 라벨까지의 거리(px). 조정한 쪽은 손잡이가 커서 더 띄운다. */
+const LABEL_OFFSET = { unadjusted: 14, adjusted: 24 };
+/** 금액 라벨의 높이. 라벨과 그 사이에 놓이는 감면 글자가 같은 값을 쓴다. */
+const LABEL_HEIGHT_CLASS = "[--label-height:60px] md:[--label-height:64px]";
 
 function describeElapsed(month: number): string {
   if (month === 0) return "지금";
@@ -105,6 +110,17 @@ function useJourney(months: number) {
   };
 }
 
+/** 금액은 크게, 끝의 단위("만원"·"원")는 작게 보여준다. */
+function BalanceAmount({ text }: { text: string }) {
+  const unit = text.match(/[^\d]+$/)?.[0] ?? "";
+  return (
+    <>
+      {text.slice(0, text.length - unit.length)}
+      <span className="ml-0.5 text-[14px] font-semibold tracking-[-0.02em] md:text-[16px]">{unit}</span>
+    </>
+  );
+}
+
 /** 선 위의 점에 붙어 다니며 그 시점에 남은 금액을 알려주는 라벨 */
 function AmountLabel({
   x,
@@ -113,8 +129,9 @@ function AmountLabel({
   placement,
   offset,
   isAdjusted,
-  label,
+  name,
   won,
+  widestAmount,
 }: {
   x: number;
   y: number;
@@ -123,32 +140,48 @@ function AmountLabel({
   /** 점 중심에서 라벨까지의 거리(px) */
   offset: number;
   isAdjusted: boolean;
-  label?: string;
+  name: string;
   won: number;
+  /** 두 라벨의 폭을 같게 하고, 금액이 바뀌는 동안에도 폭이 흔들리지 않게 하는 가장 긴 금액 */
+  widestAmount: string;
 }) {
   return (
     <div className="absolute" style={{ left: `${x}%`, top: `${y}%` }}>
-      <p
-        className={`absolute left-0 flex items-baseline gap-2 whitespace-nowrap rounded-full px-3.5 py-1 text-[13px] font-medium leading-6 md:px-[18px] md:py-1.5 md:text-[15px] md:leading-7 ${
+      <div
+        className={`absolute left-0 flex h-[var(--label-height)] min-w-[144px] flex-col justify-between whitespace-nowrap rounded-[14px] px-3.5 py-2 md:min-w-[164px] md:rounded-[16px] md:px-4 ${
           isAdjusted
-            ? "bg-linear-to-br from-[#3f7bf6] to-[#1d4fd7] text-white/85 shadow-[0_10px_24px_-8px_rgb(37_99_235/0.55)]"
-            : "bg-card text-neutral-60 shadow-[0_0_0_1px_rgb(15_23_42/0.06),0_10px_24px_-10px_rgb(15_23_42/0.22)] dark:bg-neutral-20"
+            ? "bg-secondary-60 text-white shadow-[0_12px_24px_-12px_rgb(37_99_235/0.7)]"
+            : "bg-card text-foreground shadow-[0_0_0_1px_rgb(15_23_42/0.08),0_12px_24px_-16px_rgb(15_23_42/0.3)] dark:bg-neutral-20 dark:shadow-[0_0_0_1px_var(--neutral-30)]"
         }`}
         style={{
           ...(placement === "above" ? { bottom: offset } : { top: offset }),
-          // 양 끝에서 카드 밖으로 나가지 않도록 시점에 비례해 기준점을 옮긴다.
-          transform: `translateX(calc(${-progress * 100}% + ${(progress - 0.5) * 28}px))`,
+          // "지금"에서는 왼쪽 변, 완료에서는 오른쪽 변이 시점 선에 맞닿아 카드 밖으로 나가지 않는다.
+          transform: `translateX(${-progress * 100}%)`,
         }}
       >
-        {label}
-        <span
-          className={`text-[16px] font-bold tracking-[-0.02em] tabular-nums md:text-[19px] ${
-            isAdjusted ? "text-white" : "text-foreground"
-          }`}
-        >
-          {formatBalance(won)}
-        </span>
-      </p>
+        <div className="flex items-center justify-between gap-3 tracking-[-0.02em]">
+          <span
+            className={`text-[12px] font-medium leading-4 md:text-[13px] ${
+              isAdjusted ? "text-white/80" : "text-neutral-60"
+            }`}
+          >
+            {BALANCE_TITLE}
+          </span>
+          <span
+            className={`rounded-[5px] px-1.5 text-[11px] font-bold leading-[18px] md:text-[12px] ${
+              isAdjusted ? "bg-white text-secondary-60" : "bg-neutral-20 text-neutral-70 dark:bg-neutral-30"
+            }`}
+          >
+            {name}
+          </span>
+        </div>
+        <p className="text-[21px] font-extrabold leading-6 tracking-[-0.03em] tabular-nums md:text-[25px] md:leading-7">
+          <BalanceAmount text={formatBalance(won)} />
+          <span className="invisible block h-0 overflow-hidden">
+            <BalanceAmount text={widestAmount} />
+          </span>
+        </p>
+      </div>
     </div>
   );
 }
@@ -259,6 +292,10 @@ function JourneyChart({
   const adjustedWon =
     month === 0 ? principalWon - dropWon * drop : readBalance(adjusted, month);
   const unadjustedWon = unadjusted ? readBalance(unadjusted, month) : null;
+  const adjustedName = getAdjustedName(dropWon);
+  const widestAmount = [...adjusted, ...(unadjusted ?? []), principalWon]
+    .map(formatBalance)
+    .reduce((widest, text) => (text.length > widest.length ? text : widest));
   const labelPlacement = adjustedY > LABEL_FLIP_Y ? "above" : "below";
   // 감면 글자는 완료 지점 옆에 있으므로 금액 라벨이 그 앞을 지나는 동안 숨긴다. 좁은 화면일수록 그 구간이 길다.
   // 처음 재생할 때는 완료 지점에 닿은 뒤 한 번만 나타나게 한다.
@@ -270,12 +307,14 @@ function JourneyChart({
         : "opacity-0";
   // 다시 재생할 때 남아 있던 감면 글자가 금액 라벨과 겹치지 않도록 처음에는 서서히가 아니라 바로 지운다.
   const dropLabelTransition = !isPlayed && month === 0 ? "" : "transition-opacity duration-500";
+  const reductionInset =
+    LABEL_OFFSET.adjusted + (unadjusted ? LABEL_OFFSET.unadjusted : 0);
   const roundedMonth = Math.round(month);
 
   return (
     <div
       onPointerUp={showReplayAfterTouch}
-      className="group/chart relative h-[230px] rounded-[12px] has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-4 has-[input:focus-visible]:outline-secondary-60 md:h-[clamp(230px,calc(125vh-715px),380px)]"
+      className={`group/chart relative h-[250px] rounded-[12px] ${LABEL_HEIGHT_CLASS} has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-4 has-[input:focus-visible]:outline-secondary-60 md:h-[clamp(270px,calc(125vh-715px),380px)]`}
     >
       <div
         className="absolute inset-0 [mask-image:linear-gradient(to_right,transparent,black_11%)]"
@@ -354,7 +393,8 @@ function JourneyChart({
           }`}
           style={{
             right: `calc(${100 - END_X}% + 14px)`,
-            top: `calc((${comparisonEndY}% + ${bottomY}% - ${END_LABEL_HEIGHT}) / 2)`,
+            // 완료 지점의 두 라벨 사이 한가운데
+            top: `calc((${comparisonEndY}% + ${bottomY}% - ${reductionInset}px - var(--label-height)) / 2)`,
           }}
         >
           {reduction.caption}
@@ -389,10 +429,11 @@ function JourneyChart({
               y={unadjustedY}
               progress={progress}
               placement="above"
-              offset={14}
+              offset={LABEL_OFFSET.unadjusted}
               isAdjusted={false}
-              label="기존"
+              name={UNADJUSTED_NAME}
               won={unadjustedWon}
+              widestAmount={widestAmount}
             />
           </>
         ) : null}
@@ -401,9 +442,11 @@ function JourneyChart({
           y={adjustedY}
           progress={progress}
           placement={labelPlacement}
-          offset={24}
+          offset={LABEL_OFFSET.adjusted}
           isAdjusted
+          name={adjustedName}
           won={adjustedWon}
+          widestAmount={widestAmount}
         />
         <DragHandle x={headX} y={adjustedY} isFinished={isPlayed && month === months} />
       </div>
@@ -415,9 +458,9 @@ function JourneyChart({
         value={roundedMonth}
         onChange={(event) => onSelect(Number(event.target.value))}
         aria-label="남은 금액을 볼 시점"
-        aria-valuetext={`${describeElapsed(roundedMonth)}, 조정 후 ${formatBalance(adjustedWon)}${
-          unadjustedWon === null ? "" : `, 기존 ${formatBalance(unadjustedWon)}`
-        } 남음`}
+        aria-valuetext={`${describeElapsed(roundedMonth)}, ${BALANCE_TITLE} ${adjustedName} ${formatBalance(adjustedWon)}${
+          unadjustedWon === null ? "" : `, ${UNADJUSTED_NAME} ${formatBalance(unadjustedWon)}`
+        }`}
         className="absolute inset-y-0 m-0 h-full cursor-ew-resize touch-pan-y opacity-0"
         style={{ left: `${START_X}%`, width: `${END_X - START_X}%` }}
       />
