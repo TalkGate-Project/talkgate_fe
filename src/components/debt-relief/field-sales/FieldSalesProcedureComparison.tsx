@@ -2,7 +2,8 @@ import { motion } from "framer-motion";
 import { RECOMMENDED_PROCEDURE_LABEL } from "@/types/debtRelief";
 import type { FieldSalesProcedure } from "@/types/analysisFieldSales";
 import { RISE_VARIANTS, SectionCard } from "./FieldSalesMotion";
-import { buildProcedureFacts, listMainStrengths } from "./fieldSalesSummary";
+import FieldSalesSectionTitle from "./FieldSalesSectionTitle";
+import { buildProcedureFacts, listMainStrengths, SECTION_COPY } from "./fieldSalesSummary";
 
 function CheckIcon() {
   return (
@@ -64,9 +65,7 @@ export default function FieldSalesProcedureComparison({
 
   return (
     <SectionCard>
-      <h2 className="text-[22px] font-bold leading-8 tracking-[-0.03em] text-foreground md:text-[26px] md:leading-9">
-        절차 비교
-      </h2>
+      <FieldSalesSectionTitle {...SECTION_COPY.procedures} />
 
       <motion.article
         variants={RISE_VARIANTS}

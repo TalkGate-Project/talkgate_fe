@@ -29,18 +29,20 @@ function describeElapsed(month: number): string {
   return `${[years > 0 ? `${years}년` : "", rest > 0 ? `${rest}개월` : ""].filter(Boolean).join(" ")} 뒤`;
 }
 
-/** 처음 한 번 감면 → 시간 경과를 재생하고, 이후에는 고른 시점을 보여준다. */
+/** 감면 → 시간 경과를 재생하고, 이후에는 고른 시점을 보여준다. replay를 부르면 처음부터 다시 재생한다. */
 function useJourney(months: number) {
   const prefersReducedMotion = useReducedMotion();
   const [drop, setDrop] = useState(0);
   const [month, setMonth] = useState(0);
   const [isPlayed, setIsPlayed] = useState(false);
+  const [replayCount, setReplayCount] = useState(0);
   const playbackRef = useRef<AnimationPlaybackControls | null>(null);
 
   useEffect(() => {
     if (prefersReducedMotion) return;
     setIsPlayed(false);
     setMonth(0);
+    setDrop(0);
     playbackRef.current = animate(0, 1, {
       duration: DROP_SECONDS,
       delay: 0.7,
@@ -60,7 +62,7 @@ function useJourney(months: number) {
       },
     });
     return () => playbackRef.current?.stop();
-  }, [months, prefersReducedMotion]);
+  }, [months, prefersReducedMotion, replayCount]);
 
   const selectMonth = (nextMonth: number) => {
     playbackRef.current?.stop();
@@ -93,6 +95,7 @@ function useJourney(months: number) {
     isPlayed: isStatic || isPlayed,
     selectMonth,
     glideToMonth,
+    replay: prefersReducedMotion ? null : () => setReplayCount((count) => count + 1),
   };
 }
 
@@ -221,6 +224,8 @@ function JourneyChart({
       : progress >= 0.3
         ? "opacity-0 md:opacity-100"
         : "opacity-0";
+  // 다시 재생할 때 남아 있던 감면 글자가 금액 라벨과 겹치지 않도록 처음에는 서서히가 아니라 바로 지운다.
+  const dropLabelTransition = !isPlayed && month === 0 ? "" : "transition-opacity duration-500";
   const reductionPosition = {
     between: { top: `${(principalY + adjustedStartY) / 2}%`, transform: "translateY(-50%)" },
     below: { bottom: "2%" },
@@ -302,7 +307,7 @@ function JourneyChart({
 
       {reduction ? (
         <p
-          className={`absolute whitespace-nowrap text-[13px] font-medium leading-5 text-neutral-60 transition-opacity duration-500 md:text-[15px] ${dropLabelVisibility}`}
+          className={`absolute whitespace-nowrap text-[13px] font-medium leading-5 text-neutral-60 md:text-[15px] ${dropLabelTransition} ${dropLabelVisibility}`}
           style={{ left: `calc(${START_X}% + 14px)`, ...reductionPosition }}
         >
           {reduction.caption}
@@ -416,6 +421,28 @@ function TimeButtons({
   );
 }
 
+function ReplayButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="그래프 다시보기"
+      title="다시보기"
+      className="grid size-9 cursor-pointer place-items-center rounded-[10px] text-neutral-60 transition-colors hover:bg-neutral-20 hover:text-foreground"
+    >
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden>
+        <path
+          d="M4 10A6 6 0 1 0 6.2 5.35M6.5 2.5V5.75H9.75"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
 /** 같은 돈을 낼 때 빚이 언제 끝나는지를 시간에 따라 보여주는 첫 카드의 내용 */
 export default function FieldSalesJourneyHero({
   analysis,
@@ -436,7 +463,7 @@ export default function FieldSalesJourneyHero({
     [analysis, repayment]
   );
   const { months } = projection;
-  const { drop, month, isPlayed, selectMonth, glideToMonth } = useJourney(months);
+  const { drop, month, isPlayed, selectMonth, glideToMonth, replay } = useJourney(months);
   const marks = useMemo(() => listTimeMarks(months), [months]);
   const { caption, endLabel, facts, reduction, note } = buildJourneySummary(
     analysis,
@@ -447,21 +474,25 @@ export default function FieldSalesJourneyHero({
 
   return (
     <>
-      <div className="flex items-start justify-between gap-3">
-        <p className="min-w-0 break-keep text-[15px] font-medium leading-6 text-neutral-60 md:text-[17px] md:leading-7">
+      <div className="relative">
+        <p className="break-keep pr-16 text-[15px] font-medium leading-6 text-neutral-60 md:pr-28 md:text-[17px] md:leading-7">
           {analysis.customerName}님의 {caption}
         </p>
-        {onAdjust ? (
-          <button
-            type="button"
-            onClick={onAdjust}
-            disabled={isAdjustLoading}
-            aria-label="변제 계획 조정"
-            className="-my-1.5 h-9 shrink-0 cursor-pointer rounded-[10px] bg-neutral-20 px-3.5 text-[14px] font-semibold text-neutral-70 transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            조정
-          </button>
-        ) : null}
+        {/* 좁은 화면에서는 버튼을 세로로 쌓아 제목이 두 줄로 밀리지 않게 한다. */}
+        <div className="absolute -top-1.5 right-0 flex flex-col-reverse items-end gap-1 md:flex-row md:items-center">
+          {replay ? <ReplayButton onClick={replay} /> : null}
+          {onAdjust ? (
+            <button
+              type="button"
+              onClick={onAdjust}
+              disabled={isAdjustLoading}
+              aria-label="변제 계획 조정"
+              className="h-9 cursor-pointer rounded-[10px] bg-neutral-20 px-3.5 text-[14px] font-semibold text-neutral-70 transition-opacity hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              조정
+            </button>
+          ) : null}
+        </div>
       </div>
       <h2 className="mt-1 text-[28px] font-extrabold leading-[1.3] tracking-[-0.04em] md:text-[44px]">
         <span className="inline-block whitespace-nowrap">

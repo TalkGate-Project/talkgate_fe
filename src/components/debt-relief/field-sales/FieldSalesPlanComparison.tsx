@@ -3,7 +3,8 @@ import { motion } from "framer-motion";
 import { AnimatedNumber, FILL_VARIANTS, RISE_VARIANTS, SectionCard } from "./FieldSalesMotion";
 import FieldSalesPlanEditModal from "./FieldSalesPlanEditModal";
 import { formatMonthlyWon } from "./fieldSalesMetrics";
-import { buildPlanRows, buildPlanTotal, type FactRow } from "./fieldSalesSummary";
+import FieldSalesSectionTitle from "./FieldSalesSectionTitle";
+import { buildPlanRows, buildPlanTotal, SECTION_COPY, type FactRow } from "./fieldSalesSummary";
 import {
   calculatePlan,
   loadPlanTerms,
@@ -137,18 +138,19 @@ export default function FieldSalesPlanComparison({
 
   return (
     <SectionCard>
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-[22px] font-bold leading-8 tracking-[-0.03em] text-foreground md:text-[26px] md:leading-9">
-          플랜 비교
-        </h2>
-        <button
-          type="button"
-          onClick={() => setIsEditing(true)}
-          className="h-9 shrink-0 cursor-pointer rounded-[10px] bg-neutral-20 px-3.5 text-[14px] font-semibold text-neutral-70 transition-opacity hover:opacity-80"
-        >
-          수정
-        </button>
-      </div>
+      <FieldSalesSectionTitle
+        {...SECTION_COPY.plans}
+        action={
+          <button
+            type="button"
+            onClick={() => setIsEditing(true)}
+            aria-label="플랜 수정"
+            className="h-9 shrink-0 cursor-pointer rounded-[10px] bg-neutral-20 px-3.5 text-[14px] font-semibold text-neutral-70 transition-opacity hover:opacity-80"
+          >
+            수정
+          </button>
+        }
+      />
 
       <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
         {PLAN_KEYS.map((planKey) => (

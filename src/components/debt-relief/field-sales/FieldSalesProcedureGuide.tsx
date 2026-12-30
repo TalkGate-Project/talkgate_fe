@@ -4,6 +4,8 @@ import type { ProcedureGuideMap } from "@/hooks/useFieldSales";
 import { RECOMMENDED_PROCEDURE_LABEL, RECOMMENDED_PROCEDURE_ORDER } from "@/types/debtRelief";
 import type { ProcedureStep, RecommendedProcedure } from "@/types/debtRelief";
 import { SectionCard } from "./FieldSalesMotion";
+import FieldSalesSectionTitle from "./FieldSalesSectionTitle";
+import { buildGuideTitle } from "./fieldSalesSummary";
 
 function StepDetails({
   step,
@@ -71,12 +73,19 @@ export default function FieldSalesProcedureGuide({
 
   return (
     <SectionCard>
-      <p className="text-[15px] font-medium leading-6 text-neutral-60">절차 안내</p>
+      <FieldSalesSectionTitle
+        {...buildGuideTitle(RECOMMENDED_PROCEDURE_LABEL[procedure], guide.totalSteps)}
+      />
+      {guide.totalPeriodHint ? (
+        <p className="mt-1 text-[15px] font-medium leading-6 text-neutral-60">
+          예상 기간 · {guide.totalPeriodHint}
+        </p>
+      ) : null}
       {procedures.length > 1 ? (
         <div
           role="group"
           aria-label="안내할 절차 선택"
-          className="scrollbar-hide -mx-6 mt-3 flex gap-2 overflow-x-auto px-6 pb-1 md:mx-0 md:flex-wrap md:px-0"
+          className="scrollbar-hide -mx-6 mt-5 flex gap-2 overflow-x-auto px-6 pb-1 md:mx-0 md:flex-wrap md:px-0"
         >
           {procedures.map((item) => (
             <button
@@ -97,15 +106,6 @@ export default function FieldSalesProcedureGuide({
       ) : null}
       {/* 절차를 바꾸면 단계가 처음부터 다시 등장하도록 통째로 새로 그린다. */}
       <div key={procedure}>
-      <h2 className="mt-4 break-keep text-[22px] font-bold leading-8 tracking-[-0.03em] text-foreground md:text-[26px] md:leading-9">
-        {RECOMMENDED_PROCEDURE_LABEL[procedure]}은 {guide.totalSteps}단계로 진행돼요
-      </h2>
-      {guide.totalPeriodHint ? (
-        <p className="mt-1 text-[15px] font-medium leading-6 text-neutral-60">
-          예상 기간 · {guide.totalPeriodHint}
-        </p>
-      ) : null}
-
       <div className="mt-4">
         {guide.steps.map((step, index) => (
           <motion.div

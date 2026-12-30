@@ -35,6 +35,8 @@ import {
 import { buildDebtProjection, type DebtProjection } from "./fieldSalesProjection";
 import {
   buildCustomerFacts,
+  buildDebtTitle,
+  buildGuideTitle,
   buildDebtChange,
   buildHeroSummary,
   buildJourneySummary,
@@ -45,6 +47,7 @@ import {
   buildProcedureFacts,
   ESTIMATE_DISCLAIMER,
   listMainStrengths,
+  SECTION_COPY,
   type DebtChange,
   type FactRow,
   type MonthlyComparison,
@@ -82,21 +85,21 @@ const PAGE_MARGIN = 26;
 const CARD_PADDING = 18;
 const CARD_GAP = 8;
 const CONTENT_WIDTH = PAGE_WIDTH - PAGE_MARGIN * 2 - CARD_PADDING * 2;
-const CHART = { width: CONTENT_WIDTH, height: 142 };
+const CHART = { width: CONTENT_WIDTH, height: 126 };
 /** 0원 높이에 놓이는 점이 잘리지 않도록 그림 아래로 더 두는 자리 */
 const CHART_BLEED = 8;
-const DONUT_SIZE = 124;
-const DONUT_STROKE = 10.5;
+const DONUT_SIZE = 98;
+const DONUT_STROKE = 8.5;
 const DONUT_RADIUS = (DONUT_SIZE - DONUT_STROKE) / 2;
 const DONUT_GAP_RATIO = 0.006;
-const BAR = { width: 46, height: 78, radius: 8 };
+const BAR = { width: 46, height: 70, radius: 8 };
 const TIME_MARK_WIDTH = 60;
 
 const styles = StyleSheet.create({
   page: {
     paddingTop: 26,
     paddingHorizontal: PAGE_MARGIN,
-    paddingBottom: 40,
+    paddingBottom: 34,
     backgroundColor: colors.canvas,
     color: colors.ink,
     fontFamily: PRETENDARD_PDF_FONT_FAMILY,
@@ -111,6 +114,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row" },
   fill: { flex: 1 },
   caption: { fontSize: 9.5, lineHeight, color: colors.muted },
+  sectionName: { fontSize: 9.5, lineHeight, fontWeight: 600, color: colors.accent },
   cardTitle: { fontSize: 15, lineHeight: 1.4, fontWeight: 600, letterSpacing: -0.4 },
   note: { fontSize: 7.5, lineHeight, color: colors.muted, marginTop: 8 },
 
@@ -122,7 +126,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   accentText: { color: colors.accent },
-  chart: { width: CHART.width, height: CHART.height, marginTop: 32 },
+  chart: { width: CHART.width, height: CHART.height, marginTop: 26 },
   layer: { position: "absolute", top: 0, left: 0 },
   dropLabel: { position: "absolute" },
   dropCaption: { fontSize: 8.5, lineHeight: 1.4, color: colors.muted },
@@ -177,10 +181,10 @@ const styles = StyleSheet.create({
   heroFactValue: { fontSize: 15, lineHeight: 1.4, fontWeight: 600, letterSpacing: -0.4 },
   factValue: { fontSize: 10.5, lineHeight, fontWeight: 600, letterSpacing: -0.2 },
 
-  debtCard: { flexDirection: "row", alignItems: "center", gap: 32 },
+  debtBody: { flexDirection: "row", alignItems: "center", gap: 32, marginTop: 8 },
   donut: { width: DONUT_SIZE, height: DONUT_SIZE },
   donutCenter: { justifyContent: "center", alignItems: "center" },
-  donutTotal: { fontSize: 13.5, lineHeight: 1.4, fontWeight: 600, letterSpacing: -0.4 },
+  donutTotal: { fontSize: 11.5, lineHeight: 1.4, fontWeight: 600, letterSpacing: -0.4 },
   slice: { flexDirection: "row", alignItems: "center", paddingVertical: 3 },
   sliceDot: { width: 6, height: 6, borderRadius: 3, marginRight: 7 },
   sliceLabel: { fontSize: 9.5, lineHeight, color: colors.body },
@@ -194,18 +198,20 @@ const styles = StyleSheet.create({
   barAmount: { fontSize: 11, lineHeight, fontWeight: 600, letterSpacing: -0.2, marginBottom: 4 },
   barLabel: { fontSize: 8.5, lineHeight, color: colors.muted, marginTop: 6 },
   panel: { backgroundColor: colors.canvas, borderRadius: 11, padding: 14 },
-  amountPanel: { flex: 1, justifyContent: "center", marginTop: 14 },
+  amountPanel: { flexGrow: 1, flexShrink: 0, justifyContent: "center", marginTop: 12, paddingVertical: 11 },
   listRow: { flexDirection: "row", justifyContent: "space-between", gap: 8, paddingVertical: 3 },
   listLabel: { fontSize: 9, lineHeight, color: colors.muted },
   listValue: { flex: 1, fontSize: 10, lineHeight, fontWeight: 600, textAlign: "right" },
-  amountTotal: { marginTop: 8, paddingTop: 9, borderTopWidth: 0.8, borderTopColor: colors.dashed },
-  amountTotalValue: {
-    fontSize: 20,
-    lineHeight: 1.35,
-    fontWeight: 600,
-    letterSpacing: -0.5,
-    textAlign: "right",
+  amountTotal: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 5,
+    paddingTop: 6,
+    borderTopWidth: 0.8,
+    borderTopColor: colors.dashed,
   },
+  amountTotalValue: { fontSize: 17, lineHeight: 1.35, fontWeight: 600, letterSpacing: -0.5 },
 
   mainProcedure: { marginTop: 12, borderWidth: 1.4, borderColor: colors.accent },
   procedureName: { fontSize: 11, lineHeight, fontWeight: 600, marginBottom: 4 },
@@ -318,6 +324,15 @@ function ListRows({ rows }: { rows: FactRow[] }) {
           <Text style={styles.listValue}>{row.value}</Text>
         </View>
       ))}
+    </View>
+  );
+}
+
+function SectionTitle({ name, headline }: { name: string; headline: string }) {
+  return (
+    <View>
+      <Text style={styles.sectionName}>{name}</Text>
+      <Text style={styles.cardTitle}>{headline}</Text>
     </View>
   );
 }
@@ -566,19 +581,22 @@ function DebtDonut({ slices, totalWon }: { slices: DebtSlice[]; totalWon: number
 function CurrentDebtCard({ analysis }: { analysis: AnalysisFieldSales }) {
   const slices = buildDebtSlices(analysis);
   return (
-    <View style={[styles.card, styles.debtCard]} wrap={false}>
-      <DebtDonut slices={slices} totalWon={analysis.totalDebt} />
-      <View style={styles.fill}>
-        {slices.map((slice) => (
-          <View key={slice.key} style={styles.slice}>
-            <View style={[styles.sliceDot, { backgroundColor: slice.color }]} />
-            <Text style={styles.sliceLabel}>{slice.label}</Text>
-            <Text style={styles.slicePercent}>{Math.round(slice.ratio * 100)}%</Text>
-            <Text style={styles.sliceAmount}>{formatExactDebtWon(slice.amountWon)}</Text>
+    <View style={styles.card} wrap={false}>
+      <SectionTitle {...buildDebtTitle(analysis)} />
+      <View style={styles.debtBody}>
+        <DebtDonut slices={slices} totalWon={analysis.totalDebt} />
+        <View style={styles.fill}>
+          {slices.map((slice) => (
+            <View key={slice.key} style={styles.slice}>
+              <View style={[styles.sliceDot, { backgroundColor: slice.color }]} />
+              <Text style={styles.sliceLabel}>{slice.label}</Text>
+              <Text style={styles.slicePercent}>{Math.round(slice.ratio * 100)}%</Text>
+              <Text style={styles.sliceAmount}>{formatExactDebtWon(slice.amountWon)}</Text>
+            </View>
+          ))}
+          <View style={slices.length > 0 ? styles.debtFacts : {}}>
+            <FactColumns facts={buildCustomerFacts(analysis)} />
           </View>
-        ))}
-        <View style={slices.length > 0 ? styles.debtFacts : {}}>
-          <FactColumns facts={buildCustomerFacts(analysis)} />
         </View>
       </View>
     </View>
@@ -656,8 +674,7 @@ function MonthlyChangeCard({
   const scale = { beforeWon, scaleWon: Math.max(beforeWon, monthlyPaymentWon) };
   return (
     <View style={[styles.card, styles.fill]}>
-      <Text style={styles.caption}>{comparison.caption}</Text>
-      <Text style={styles.cardTitle}>{comparison.headline}</Text>
+      <SectionTitle name={comparison.caption} headline={comparison.headline} />
       <View style={styles.bars}>
         <ComparisonBar {...scale} label={comparison.beforeLabel} won={beforeWon} isAfter={false} />
         <ComparisonBar {...scale} label="조정 후" won={monthlyPaymentWon} isAfter />
@@ -672,8 +689,7 @@ function MonthlyChangeCard({
 function DebtChangeCard({ change }: { change: DebtChange }) {
   return (
     <View style={[styles.card, styles.fill]}>
-      <Text style={styles.caption}>갚을 금액</Text>
-      <Text style={styles.cardTitle}>{change.headline}</Text>
+      <SectionTitle name="갚을 금액" headline={change.headline} />
       <View style={[styles.panel, styles.amountPanel]}>
         <ListRows rows={change.beforeRows} />
         {change.reducedWon > 0 ? (
@@ -704,7 +720,7 @@ function ProcedureComparisonCard({
   const strengths = listMainStrengths(main, others);
   return (
     <View style={styles.card} wrap={false}>
-      <Text style={styles.cardTitle}>절차 비교</Text>
+      <SectionTitle {...SECTION_COPY.procedures} />
       <View style={[styles.panel, styles.mainProcedure]}>
         <Text style={styles.procedureName}>{RECOMMENDED_PROCEDURE_LABEL[main.procedure]}</Text>
         <FactColumns facts={buildProcedureFacts(main)} />
@@ -817,7 +833,7 @@ function PlanComparisonCard({
   );
   return (
     <View style={styles.card} wrap={false}>
-      <Text style={styles.cardTitle}>플랜 비교</Text>
+      <SectionTitle {...SECTION_COPY.plans} />
       <View style={styles.plans}>
         {PLAN_KEYS.map((planKey) => (
           <PlanPanel
@@ -869,10 +885,7 @@ function GuideCard({ procedureLabel, guide }: { procedureLabel: string; guide: P
       <View fixed style={{ height: CARD_PADDING }} />
       {/* 제목만 페이지 끝에 남지 않도록 첫 단계와 한 덩어리로 묶는다. */}
       <View wrap={false}>
-        <Text style={styles.caption}>절차 안내</Text>
-        <Text style={styles.cardTitle}>
-          {procedureLabel}은 {guide.totalSteps}단계로 진행돼요
-        </Text>
+        <SectionTitle {...buildGuideTitle(procedureLabel, guide.totalSteps)} />
         <Text style={[styles.caption, { marginBottom: 14 }]}>
           {guide.totalPeriodHint ? `예상 기간 · ${guide.totalPeriodHint}` : ""}
         </Text>

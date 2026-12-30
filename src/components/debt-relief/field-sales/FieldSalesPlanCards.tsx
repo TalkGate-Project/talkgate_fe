@@ -8,8 +8,10 @@ import {
   formatExactDebtWon,
   formatMonthlyWon,
 } from "./fieldSalesMetrics";
+import FieldSalesSectionTitle from "./FieldSalesSectionTitle";
 import {
   buildCustomerFacts,
+  buildDebtTitle,
   type DebtChange,
   type MonthlyComparison,
 } from "./fieldSalesSummary";
@@ -91,10 +93,7 @@ function ComparisonCard({
   const scaleWon = Math.max(before.won, after.won);
   return (
     <SectionCard className="flex h-full flex-col">
-      <p className="text-[15px] font-medium leading-6 text-neutral-60">{caption}</p>
-      <h2 className="mt-0.5 break-keep text-[22px] font-bold leading-8 tracking-[-0.03em] text-foreground md:text-[26px] md:leading-9">
-        {headline}
-      </h2>
+      <FieldSalesSectionTitle name={caption} headline={headline} />
       <div className="mx-auto mt-8 flex w-full max-w-[340px] items-end">
         <ComparisonColumn
           value={before}
@@ -142,10 +141,7 @@ export function MonthlyChangeCard({
 export function DebtChangeCard({ change }: { change: DebtChange }) {
   return (
     <SectionCard className="flex h-full flex-col">
-      <p className="text-[15px] font-medium leading-6 text-neutral-60">갚을 금액</p>
-      <h2 className="mt-0.5 break-keep text-[22px] font-bold leading-8 tracking-[-0.03em] text-foreground md:text-[26px] md:leading-9">
-        {change.headline}
-      </h2>
+      <FieldSalesSectionTitle name="갚을 금액" headline={change.headline} />
       <dl className="mt-6 flex flex-1 flex-col justify-center gap-4 rounded-[20px] bg-background p-5 md:p-6">
         {change.beforeRows.map((row) => (
           <div key={row.label} className="flex items-baseline justify-between gap-3 leading-7">
@@ -234,9 +230,9 @@ function DebtDonut({ slices, totalWon }: { slices: DebtSlice[]; totalWon: number
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <p className="text-[14px] font-medium leading-5 text-neutral-60 md:text-[15px]">지금 총 채무</p>
-        <h2 className="mt-1 whitespace-nowrap text-[22px] font-bold leading-8 tracking-[-0.03em] text-foreground md:text-[27px] md:leading-9">
+        <p className="mt-1 whitespace-nowrap text-[22px] font-bold leading-8 tracking-[-0.03em] text-foreground md:text-[27px] md:leading-9">
           <AnimatedNumber value={totalWon} format={formatExactDebtWon} />
-        </h2>
+        </p>
       </div>
     </div>
   );
@@ -255,19 +251,24 @@ export function CurrentDebtCard({
   const slices = buildDebtSlices(analysis);
 
   return (
-    <SectionCard className="relative">
-      <button
-        type="button"
-        onClick={onEdit}
-        disabled={isEditLoading}
-        aria-label="채무 수정"
-        className="absolute right-6 top-6 z-10 h-9 cursor-pointer rounded-[10px] bg-neutral-20 px-3.5 text-[14px] font-semibold text-neutral-70 transition-opacity hover:opacity-80 disabled:cursor-wait disabled:opacity-50 md:right-8 md:top-8"
-      >
-        수정
-      </button>
-      <div className="flex flex-col gap-8 pt-10 md:flex-row md:items-center md:gap-14 md:py-3 md:pl-3">
+    <SectionCard>
+      <FieldSalesSectionTitle
+        {...buildDebtTitle(analysis)}
+        action={
+          <button
+            type="button"
+            onClick={onEdit}
+            disabled={isEditLoading}
+            aria-label="채무 수정"
+            className="h-9 shrink-0 cursor-pointer rounded-[10px] bg-neutral-20 px-3.5 text-[14px] font-semibold text-neutral-70 transition-opacity hover:opacity-80 disabled:cursor-wait disabled:opacity-50"
+          >
+            수정
+          </button>
+        }
+      />
+      <div className="mt-7 flex flex-col gap-8 md:flex-row md:items-center md:gap-14 md:pb-2 md:pl-3">
         <DebtDonut slices={slices} totalWon={analysis.totalDebt} />
-        <div className="min-w-0 flex-1 md:pt-10">
+        <div className="min-w-0 flex-1">
           {slices.length > 0 ? (
             <ul className="mb-6 flex flex-col gap-4 border-b border-neutral-20 pb-6">
               {slices.map((slice) => (

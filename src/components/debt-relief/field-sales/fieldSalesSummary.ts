@@ -149,6 +149,25 @@ export function listMainStrengths(
   return [...describeStrengths(main, others), ...(PROCEDURE_TRAITS[main.procedure] ?? [])];
 }
 
+/** 고객마다 달라지지 않는 섹션의 제목 */
+export const SECTION_COPY = {
+  procedures: { name: "절차 비교", headline: "절차마다 이렇게 달라요" },
+  plans: { name: "플랜 비교", headline: "두 가지 플랜을 준비했어요" },
+  successCases: { name: "성공사례", headline: "이렇게 달라질 수 있어요" },
+};
+
+export function buildDebtTitle({
+  creditorCount,
+  totalDebt,
+}: Pick<AnalysisFieldSales, "creditorCount" | "totalDebt">) {
+  const creditors = creditorCount > 0 ? `채권자 ${creditorCount}곳에 ` : "";
+  return { name: "채무 현황", headline: `${creditors}총 ${formatExactDebtWon(totalDebt)}이 있어요` };
+}
+
+export function buildGuideTitle(procedureLabel: string, totalSteps: number) {
+  return { name: "절차 안내", headline: `${procedureLabel}은 ${totalSteps}단계로 진행돼요` };
+}
+
 export function buildCustomerFacts(analysis: AnalysisFieldSales): FactRow[] {
   return [
     { label: "월 소득", value: formatDebtWon(analysis.monthlyIncome) },
