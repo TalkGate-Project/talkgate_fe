@@ -18,6 +18,7 @@ import FieldSalesPlanComparison from "./FieldSalesPlanComparison";
 import FieldSalesPdfButton from "./FieldSalesPdfButton";
 import FieldSalesProcedureComparison from "./FieldSalesProcedureComparison";
 import FieldSalesProcedureGuide from "./FieldSalesProcedureGuide";
+import FieldSalesSuccessCases from "./FieldSalesSuccessCases";
 import FieldSalesSmsButton from "./FieldSalesSmsButton";
 import { buildStepSmsTemplate, type SmsTemplateBuilder } from "./fieldSalesSmsTemplates";
 import {
@@ -130,6 +131,8 @@ function FieldSalesReport({
             defaultBalanceWon={resolveDefaultBalance(analysis, main)}
           />
         ) : null}
+
+        <FieldSalesSuccessCases />
 
         <FieldSalesProcedureGuide
           mainProcedure={main.procedure}

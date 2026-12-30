@@ -60,6 +60,7 @@ import {
   type PlanKey,
   type PlanTerms,
 } from "./planComparison";
+import { buildCaseFacts, SUCCESS_CASES, type SuccessCase } from "./successCases";
 
 const colors = {
   ink: "#171717",
@@ -258,6 +259,18 @@ const styles = StyleSheet.create({
   legends: { flexDirection: "row", gap: 10, marginTop: 6, marginBottom: 9 },
   legend: { flexDirection: "row", alignItems: "center" },
   legendDot: { width: 5, height: 5, borderRadius: 2.5, marginRight: 4 },
+
+  caseResult: { flexDirection: "row", alignItems: "flex-end", gap: 1 },
+  caseBefore: { fontSize: 10.5, lineHeight, fontWeight: 600, marginTop: 7 },
+  caseAfter: {
+    fontSize: 19,
+    lineHeight: 1.35,
+    fontWeight: 600,
+    letterSpacing: -0.6,
+    color: colors.accent,
+  },
+  caseSuffix: { fontSize: 10.5, lineHeight, fontWeight: 600, marginBottom: 2 },
+  caseFacts: { marginTop: 8 },
 
   step: { flexDirection: "row", gap: 10 },
   stepRail: { width: 19, alignItems: "center" },
@@ -853,6 +866,37 @@ function PlanComparisonCard({
   );
 }
 
+function CasePanel({ item }: { item: SuccessCase }) {
+  return (
+    <View style={[styles.panel, styles.fill]}>
+      <Text style={styles.factLabel}>
+        {item.person} · {RECOMMENDED_PROCEDURE_LABEL[item.procedure]}
+      </Text>
+      <Text style={styles.caseBefore}>빚 {formatExactDebtWon(item.debtBeforeWon)}이</Text>
+      <View style={styles.caseResult}>
+        <Text style={styles.caseAfter}>{formatExactDebtWon(item.debtAfterWon)}</Text>
+        <Text style={styles.caseSuffix}>으로</Text>
+      </View>
+      <View style={styles.caseFacts}>
+        <ListRows rows={buildCaseFacts(item)} />
+      </View>
+    </View>
+  );
+}
+
+function SuccessCasesCard() {
+  return (
+    <View style={styles.card} wrap={false}>
+      <SectionTitle {...SECTION_COPY.successCases} />
+      <View style={styles.plans}>
+        {SUCCESS_CASES.map((item) => (
+          <CasePanel key={`${item.person}-${item.debtBeforeWon}`} item={item} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
 function GuideStep({ step, isLast }: { step: ProcedureStep; isLast: boolean }) {
   return (
     <View style={styles.step} wrap={false}>
@@ -881,10 +925,18 @@ function GuideStep({ step, isLast }: { step: ProcedureStep; isLast: boolean }) {
   );
 }
 
-function GuideCard({ procedureLabel, guide }: { procedureLabel: string; guide: ProcedureGuide }) {
+function GuideCard({
+  procedureLabel,
+  guide,
+  startsOnNewPage,
+}: {
+  procedureLabel: string;
+  guide: ProcedureGuide;
+  startsOnNewPage: boolean;
+}) {
   const [firstStep, ...remainingSteps] = guide.steps;
   return (
-    <View style={[styles.card, { paddingTop: 0 }]} break>
+    <View style={[styles.card, { paddingTop: 0 }]} break={startsOnNewPage}>
       {/* 단계가 많아 다음 쪽으로 넘어가도 위쪽 여백이 생기도록 여백을 쪽마다 반복한다. */}
       <View fixed style={{ height: CARD_PADDING }} />
       {/* 제목만 페이지 끝에 남지 않도록 첫 단계와 한 덩어리로 묶는다. */}
@@ -917,6 +969,9 @@ export default function FieldSalesPdfDocument({
   const repayment = hasRepaymentPlan(main) ? main.repayment : null;
   const monthlyComparison = repayment ? buildMonthlyComparison(analysis, repayment) : null;
   const others = analysis.procedures.filter((item) => item.procedure !== main.procedure);
+  const hasPlans = analysis.unsecuredDebt > 0;
+  // 절차 비교와 플랜 비교가 한 쪽을 채우면 성공사례가 다음 쪽으로 밀리므로, 그 아래에 절차 안내를 이어 붙인다.
+  const isCasesOnNewPage = repayment !== null && others.length > 0 && hasPlans;
 
   return (
     <Document title={`${analysis.customerName}님 채무조정 상담`} language="ko-KR">
@@ -939,14 +994,19 @@ export default function FieldSalesPdfDocument({
           </View>
         ) : null}
         {others.length > 0 ? <ProcedureComparisonCard main={main} others={others} /> : null}
-        {analysis.unsecuredDebt > 0 ? (
+        {hasPlans ? (
           <PlanComparisonCard
             defaultBalanceWon={resolveDefaultBalance(analysis, main)}
             planTerms={planTerms}
           />
         ) : null}
+        <SuccessCasesCard />
         {guide && guide.steps.length > 0 ? (
-          <GuideCard procedureLabel={RECOMMENDED_PROCEDURE_LABEL[main.procedure]} guide={guide} />
+          <GuideCard
+            procedureLabel={RECOMMENDED_PROCEDURE_LABEL[main.procedure]}
+            guide={guide}
+            startsOnNewPage={!isCasesOnNewPage}
+          />
         ) : null}
         <Text style={styles.disclaimer}>{ESTIMATE_DISCLAIMER}</Text>
         <Text
