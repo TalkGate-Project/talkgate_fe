@@ -341,14 +341,18 @@ function JourneyChart({
   reduction,
 }: {
   projection: DebtProjection;
-  reduction: ReductionLabel;
+  reduction: ReductionLabel | null;
 }) {
   const { months, adjusted, unadjusted } = projection;
   const geometry = buildJourneyGeometry(projection, 1, CHART);
   const { toX, toY, startX, endX, bottomY, principalY, adjustedStartY } = geometry;
   const adjustedEndY = toY(adjusted[months]);
   const unadjustedEndY = unadjusted ? toY(unadjusted[months]) : null;
-  const dropDetail = geometry.hasDropDetail ? reduction.detail : null;
+  const reductionPosition = {
+    between: { top: (principalY + adjustedStartY) / 2 - (reduction?.detail ? 22 : 16) },
+    below: { bottom: 0 },
+    above: { top: 0 },
+  }[geometry.reductionPlacement];
   const pillRight = CHART.width - endX - 9;
 
   return (
@@ -414,19 +418,13 @@ function JourneyChart({
           />
           <Circle cx={endX} cy={adjustedEndY} r={3} fill={colors.accent} />
         </Svg>
-        {geometry.hasDropLabel ? (
-          <View
-            style={[
-              styles.dropLabel,
-              {
-                left: startX + 9,
-                top: (principalY + adjustedStartY) / 2 - (dropDetail ? 22 : 16),
-              },
-            ]}
-          >
+        {reduction ? (
+          <View style={[styles.dropLabel, { left: startX + 9 }, reductionPosition]}>
             <Text style={styles.dropCaption}>{reduction.caption}</Text>
             <Text style={styles.dropAmount}>{reduction.amount}</Text>
-            {dropDetail ? <Text style={styles.dropCaption}>{dropDetail}</Text> : null}
+            {reduction.detail ? (
+              <Text style={styles.dropCaption}>{reduction.detail}</Text>
+            ) : null}
           </View>
         ) : null}
         {unadjusted && unadjustedEndY !== null ? (

@@ -9,9 +9,10 @@ export const END_X = 97;
 /** 가장 큰 금액이 놓이는 높이와 0원 높이 (%) */
 const TOP_Y = 6;
 const BOTTOM_Y = 98;
-/** 위아래 간격이 이보다 얇으면(%) 그 사이에 글자를 넣을 자리가 없다 */
-const MIN_LABEL_HEIGHT = 19;
-const MIN_DETAILED_LABEL_HEIGHT = 28;
+/** 위아래 간격이 이보다 얇으면(%) 그 사이에 감면 글자를 넣을 자리가 없다 */
+const MIN_REDUCTION_HEIGHT = 28;
+/** 조정 후 선이 이보다 아래에서(%) 시작하면 선 아래에 감면 글자를 넣을 자리가 없다 */
+const MAX_START_Y_FOR_BELOW = 55;
 /** 시점 표시는 가운데에 최대 4개, 완료 시점과는 글자가 겹치지 않을 만큼 띄운다 */
 const MAX_YEAR_MARKS = 4;
 const YEAR_STEPS = [1, 2, 3, 5];
@@ -33,6 +34,14 @@ export function listTimeMarks(months: number): TimeMark[] {
     marks.push({ month: year * 12, label: `${year}년 뒤` });
   }
   return [...marks, { month: months, label: "완료" }];
+}
+
+/** 감면 글자를 놓는 자리. 두 선 사이가 좁으면 선이 지나지 않는 왼쪽 아래나 왼쪽 위에 둔다. */
+export type ReductionPlacement = "between" | "below" | "above";
+
+function resolveReductionPlacement(principalY: number, adjustedStartY: number): ReductionPlacement {
+  if (adjustedStartY - principalY >= MIN_REDUCTION_HEIGHT) return "between";
+  return adjustedStartY <= MAX_START_Y_FOR_BELOW ? "below" : "above";
 }
 
 /**
@@ -73,7 +82,6 @@ export function buildJourneyGeometry(
   const toFlatStartPath = (balances: number[]) =>
     `M0 ${principalY} L${startX - 0.05 * width} ${principalY} Q${startX} ${principalY} ${toX(bendMonth)} ${toY(balances[bendMonth])} ${toPath(balances, bendMonth)}`;
 
-  const dropHeight = ((adjustedStartY - principalY) / height) * 100;
   const isAdjustedComplete = drop === 1 || dropWon <= 0;
   const adjustedPath =
     dropWon > 0
@@ -90,8 +98,10 @@ export function buildJourneyGeometry(
     adjustedStartY,
     dropY,
     dropWon,
-    hasDropLabel: dropWon > 0 && dropHeight >= MIN_LABEL_HEIGHT,
-    hasDropDetail: dropHeight >= MIN_DETAILED_LABEL_HEIGHT,
+    reductionPlacement: resolveReductionPlacement(
+      (principalY / height) * 100,
+      (adjustedStartY / height) * 100,
+    ),
     adjustedPath,
     adjustedAreaPath: `${adjustedPath} L${isAdjustedComplete ? endX : startX} ${bottomY} L0 ${bottomY} Z`,
     unadjustedPath: unadjusted ? toFlatStartPath(unadjusted) : null,

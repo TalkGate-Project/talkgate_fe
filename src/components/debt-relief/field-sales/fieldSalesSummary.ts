@@ -59,10 +59,11 @@ export function buildHeroSummary(main: FieldSalesProcedure): HeroSummary {
   return { caption: `${procedureLabel} 예상 월 변제액`, headline: "산정 불가", facts: [] };
 }
 
-/** 그래프에서 선이 내려앉는 자리에 적는 감면액. detail은 이자를 합쳤을 때의 내역 */
+/** 그래프에 적는 감면액. detail은 이자를 합쳤을 때의 내역 */
 export type ReductionLabel = { caption: string; amount: string; detail: string | null };
 
-function buildReductionLabel({ reducedWon, interestWon }: DebtChange): ReductionLabel {
+function buildReductionLabel({ reducedWon, interestWon }: DebtChange): ReductionLabel | null {
+  if (reducedWon <= 0) return null;
   const amount = `−${formatExactDebtWon(reducedWon)}`;
   if (interestWon === 0) return { caption: "원금 감면", amount, detail: null };
   if (reducedWon <= interestWon) return { caption: "이자 감면", amount, detail: null };
@@ -93,7 +94,8 @@ export function buildJourneySummary(
   caption: string;
   endLabel: string;
   facts: FactRow[];
-  reduction: ReductionLabel;
+  /** 줄어드는 금액이 없으면 null */
+  reduction: ReductionLabel | null;
   note: string | null;
 } {
   const { periodMonths, totalPayment, expectedExemption, principal, isOutdated } = repayment;

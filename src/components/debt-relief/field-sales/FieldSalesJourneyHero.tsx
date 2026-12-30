@@ -179,7 +179,7 @@ function JourneyChart({
   onSelect,
 }: {
   projection: DebtProjection;
-  reduction: ReductionLabel;
+  reduction: ReductionLabel | null;
   drop: number;
   month: number;
   isPlayed: boolean;
@@ -197,8 +197,7 @@ function JourneyChart({
     adjustedStartY,
     dropY,
     dropWon,
-    hasDropLabel,
-    hasDropDetail,
+    reductionPlacement,
     adjustedPath,
     adjustedAreaPath,
     unadjustedPath,
@@ -222,6 +221,11 @@ function JourneyChart({
       : progress >= 0.3
         ? "opacity-0 md:opacity-100"
         : "opacity-0";
+  const reductionPosition = {
+    between: { top: `${(principalY + adjustedStartY) / 2}%`, transform: "translateY(-50%)" },
+    below: { bottom: "2%" },
+    above: { top: 0 },
+  }[reductionPlacement];
   const roundedMonth = Math.round(month);
 
   return (
@@ -296,19 +300,16 @@ function JourneyChart({
         </svg>
       </div>
 
-      {hasDropLabel ? (
+      {reduction ? (
         <p
-          className={`absolute -translate-y-1/2 whitespace-nowrap text-[13px] font-medium leading-5 text-neutral-60 transition-opacity duration-500 md:text-[15px] ${dropLabelVisibility}`}
-          style={{
-            left: `calc(${START_X}% + 14px)`,
-            top: `${(principalY + adjustedStartY) / 2}%`,
-          }}
+          className={`absolute whitespace-nowrap text-[13px] font-medium leading-5 text-neutral-60 transition-opacity duration-500 md:text-[15px] ${dropLabelVisibility}`}
+          style={{ left: `calc(${START_X}% + 14px)`, ...reductionPosition }}
         >
           {reduction.caption}
           <span className="block text-[17px] font-bold leading-6 tracking-[-0.03em] tabular-nums text-secondary-60 md:text-[24px] md:leading-8 dark:text-secondary-20">
             {reduction.amount}
           </span>
-          {hasDropDetail && reduction.detail ? (
+          {reduction.detail ? (
             <span className="block text-[12px] font-normal leading-5 tabular-nums md:text-[14px] md:leading-6">
               {reduction.detail}
             </span>
