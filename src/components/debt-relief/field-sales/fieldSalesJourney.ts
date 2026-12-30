@@ -15,7 +15,7 @@ const MIN_DETAILED_LABEL_HEIGHT = 28;
 /** 시점 표시는 가운데에 최대 4개, 완료 시점과는 글자가 겹치지 않을 만큼 띄운다 */
 const MAX_YEAR_MARKS = 4;
 const YEAR_STEPS = [1, 2, 3, 5];
-const LAST_YEAR_MARK_RATIO = 0.76;
+const LAST_YEAR_MARK_RATIO = 0.8;
 
 export function formatBalance(won: number): string {
   return won < 5_000 ? "0원" : formatExactDebtWon(won);

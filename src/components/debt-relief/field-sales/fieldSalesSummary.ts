@@ -4,6 +4,7 @@ import {
   BUCKET_SUMMARY,
   formatYearMonth,
 } from "@/components/debt-relief/result/SectionRepaymentPlan";
+import { calculateInstallment, type DebtProjection } from "./fieldSalesProjection";
 import { RECOMMENDED_PROCEDURE_LABEL } from "@/types/debtRelief";
 import type {
   AnalysisFieldSales,
@@ -17,7 +18,6 @@ import {
   hasRepaymentPlan,
   toPercent,
 } from "./fieldSalesMetrics";
-import type { DebtProjection } from "./fieldSalesProjection";
 import { calculatePlan, type PlanTerms } from "./planComparison";
 
 // 화면과 PDF가 같은 문구·수치를 쓰도록 표시용 값을 여기서만 만든다.
@@ -65,11 +65,22 @@ export type ReductionLabel = { caption: string; amount: string; detail: string |
 function buildReductionLabel({ reducedWon, interestWon }: DebtChange): ReductionLabel {
   const amount = `−${formatExactDebtWon(reducedWon)}`;
   if (interestWon === 0) return { caption: "원금 감면", amount, detail: null };
+  if (reducedWon <= interestWon) return { caption: "이자 감면", amount, detail: null };
   return {
     caption: "이자 포함 감면",
     amount,
     detail: `원금 ${formatExactDebtWon(reducedWon - interestWon)} + 이자 ${formatExactDebtWon(interestWon)}`,
   };
+}
+
+function describeUnadjusted(
+  { unadjustedPayment }: DebtProjection,
+  interestRate: number | null
+): string | null {
+  if (!unadjustedPayment) return null;
+  const { won, termMonths } = unadjustedPayment;
+  const term = termMonths === null ? "" : `(${describeTerm(termMonths)} 분할)`;
+  return `기존: 연 ${interestRate}%, 매달 ${formatMonthlyWon(won)}${term}씩 낼 때 남는 금액 예상치`;
 }
 
 /** 변제 계획이 있는 절차의 첫 카드. "매달 N원이면 {endLabel}에 끝나요"와 그 아래 숫자들 */
@@ -86,11 +97,11 @@ export function buildJourneySummary(
   note: string | null;
 } {
   const { periodMonths, totalPayment, expectedExemption, principal, isOutdated } = repayment;
-  const comparisonNote = projection.unadjusted
-    ? `기존: 같은 금액을 연 ${projection.interestRate}%로 갚을 때 남는 금액 예상치`
-    : null;
-  const interestNote = resolveInterest(analysis, main.procedure, repayment)?.basis ?? null;
-  const notes = [comparisonNote, interestNote].filter((note) => note !== null);
+  const interest = resolveInterest(analysis, main.procedure, repayment);
+  const notes = [
+    describeUnadjusted(projection, analysis.averageInterestRate),
+    interest?.isEstimated ? `감면 이자는 ${describeTerm(periodMonths)} 분할 상환 기준` : null,
+  ].filter((note) => note !== null);
   return {
     caption: `${RECOMMENDED_PROCEDURE_LABEL[main.procedure]} 예상 계획`,
     endLabel: describeCompletion(periodMonths),
@@ -154,8 +165,6 @@ export function describeMonthlyChange(reducedWon: number): string {
   return reducedWon > 0 ? `매달 ${difference} 줄어요` : `매달 ${difference} 늘어요`;
 }
 
-const INSTALLMENT_MONTHS = 60;
-
 export type MonthlyComparison = {
   caption: string;
   headline: string;
@@ -165,31 +174,54 @@ export type MonthlyComparison = {
   basis: string | null;
 };
 
-/** 원리금균등상환의 월 납입액 */
-function calculateInstallment(principalWon: number, annualRatePercent: number): number {
-  const monthlyRate = annualRatePercent / 100 / 12;
-  if (monthlyRate <= 0) return Math.round(principalWon / INSTALLMENT_MONTHS);
-  return Math.round(
-    (principalWon * monthlyRate) / (1 - (1 + monthlyRate) ** -INSTALLMENT_MONTHS)
-  );
+function describeTerm(months: number): string {
+  return months % 12 === 0 ? `${months / 12}년` : `${months}개월`;
 }
 
-function describeInstallmentBasis(
-  installmentWon: number,
-  annualRatePercent: number,
-  principalWon: number
-): string {
-  if (annualRatePercent <= 0) return "이자 없이 5년 분할 상환 가정";
-  const interestWon = installmentWon * INSTALLMENT_MONTHS - principalWon;
-  return `연 ${annualRatePercent}%로 5년 분할 상환 가정 · 이자 ${formatExactDebtWon(interestWon)} 포함`;
+type InterestSource = Pick<AnalysisFieldSales, "averageInterestRate" | "remainingInterest">;
+
+type ExpectedInterest = {
+  won: number;
+  label: string;
+  /** 조정하지 않을 때를 어떻게 놓고 계산했는지 */
+  basis: string;
+  isEstimated: boolean;
+};
+
+/**
+ * 조정하지 않을 때 내야 할 이자. 조정 후와 기간이 다르면 견줄 수 없으므로 항상 같은 변제 기간으로 계산한다.
+ * 감면액과 월 부담 비교가 서로 맞도록 둘 다 이 값을 쓴다.
+ */
+function estimateInterest(
+  { averageInterestRate, remainingInterest }: InterestSource,
+  { principal, periodMonths, isOutdated }: FieldSalesRepayment
+): ExpectedInterest | null {
+  const term = describeTerm(periodMonths);
+  // 예전 채무로 계산한 원금에 지금 채무의 잔여이자를 더하면 맞지 않는다.
+  if (remainingInterest !== null && !isOutdated) {
+    return {
+      won: remainingInterest,
+      label: "남은 이자",
+      basis: `남은 이자까지 ${term} 분할 상환 가정`,
+      isEstimated: false,
+    };
+  }
+  if (averageInterestRate === null || averageInterestRate <= 0) return null;
+  return {
+    won:
+      calculateInstallment(principal, averageInterestRate, periodMonths) * periodMonths - principal,
+    label: "예상 이자",
+    basis: `연 ${averageInterestRate}%로 ${term} 분할 상환 가정`,
+    isEstimated: true,
+  };
 }
 
 /**
- * 월 변제액을 견줄 비교값. 실제 납입액을 모르면 이자를 포함해 5년으로 나눠 갚는 금액과 비교한다.
+ * 월 변제액을 견줄 비교값. 실제 납입액을 모르면 이자를 포함해 같은 변제 기간 동안 나눠 갚는 금액과 비교한다.
  * 고객이 지금 내는 돈으로 오해하지 않도록 이 값은 절대 "지금"이라고 부르지 않는다.
  */
 export function buildMonthlyComparison(
-  analysis: Pick<AnalysisFieldSales, "currentMonthlyPayment" | "averageInterestRate">,
+  analysis: InterestSource & Pick<AnalysisFieldSales, "currentMonthlyPayment">,
   repayment: FieldSalesRepayment
 ): MonthlyComparison | null {
   const { currentMonthlyPayment } = analysis;
@@ -202,15 +234,19 @@ export function buildMonthlyComparison(
       basis: null,
     };
   }
-  const interestRate = analysis.averageInterestRate ?? 0;
-  const installmentWon = calculateInstallment(repayment.principal, interestRate);
-  if (installmentWon <= repayment.monthlyPayment) return null;
+  const { principal, periodMonths, monthlyPayment } = repayment;
+  const term = describeTerm(periodMonths);
+  const interest = estimateInterest(analysis, repayment);
+  const installmentWon = Math.round((principal + (interest?.won ?? 0)) / periodMonths);
+  if (installmentWon <= Math.round(monthlyPayment)) return null;
   return {
     caption: "월 부담 예상 비교",
-    headline: `매달 ${formatMonthlyWon(installmentWon - repayment.monthlyPayment)} 적어요`,
-    beforeLabel: "5년 분할 시",
+    headline: `매달 ${formatMonthlyWon(installmentWon - Math.round(monthlyPayment))} 적어요`,
+    beforeLabel: `${term} 분할 시`,
     beforeWon: installmentWon,
-    basis: describeInstallmentBasis(installmentWon, interestRate, repayment.principal),
+    basis: interest
+      ? `${interest.basis} · 이자 ${formatExactDebtWon(interest.won)} 포함`
+      : `이자 없이 ${term} 분할 상환 가정`,
   };
 }
 
@@ -220,26 +256,15 @@ const INTEREST_FREE_PROCEDURES: FieldSalesProcedure["procedure"][] = [
   "individual_rehabilitation",
 ];
 
-type ExpectedInterest = { won: number; label: string; basis: string | null };
-
+/** 줄어드는 금액에 넣을 수 있는 이자 */
 function resolveInterest(
-  analysis: AnalysisFieldSales,
+  analysis: InterestSource,
   procedure: FieldSalesProcedure["procedure"],
   repayment: FieldSalesRepayment
 ): ExpectedInterest | null {
   // 예전 채무로 계산한 원금에 지금 채무의 이자를 더하면 맞지 않는다.
   if (repayment.isOutdated || !INTEREST_FREE_PROCEDURES.includes(procedure)) return null;
-  if (analysis.remainingInterest !== null) {
-    return { won: analysis.remainingInterest, label: "남은 이자", basis: null };
-  }
-  const interestRate = analysis.averageInterestRate ?? 0;
-  if (interestRate <= 0) return null;
-  const { principal } = repayment;
-  return {
-    won: calculateInstallment(principal, interestRate) * INSTALLMENT_MONTHS - principal,
-    label: "예상 이자",
-    basis: `예상 이자는 연 ${interestRate}%로 5년 분할 상환 가정`,
-  };
+  return estimateInterest(analysis, repayment);
 }
 
 export type DebtChange = {
@@ -261,6 +286,10 @@ function roundToManwon(won: number): number {
   return Math.round(won / MANWON) * MANWON;
 }
 
+function describeInterestBasis({ basis, isEstimated }: ExpectedInterest): string | null {
+  return isEstimated ? `예상 이자는 ${basis}` : null;
+}
+
 /** 그대로 갚을 때(원금 + 이자)와 조정 후 갚을 금액의 차이 */
 export function buildDebtChange(
   analysis: AnalysisFieldSales,
@@ -273,7 +302,7 @@ export function buildDebtChange(
   const afterWon = roundToManwon(repayment.totalPayment);
   const reducedWon = Math.max(0, principalWon + interestWon - afterWon);
   const notes = [
-    interest ? interest.basis : "이자를 뺀 원금 기준",
+    interest ? describeInterestBasis(interest) : "이자를 뺀 원금 기준",
     analysis.totalDebt > repayment.principal ? "담보대출 등 조정 대상이 아닌 채무 제외" : null,
   ].filter((note) => note !== null);
   const isPrincipalReduced = principalWon > afterWon;
