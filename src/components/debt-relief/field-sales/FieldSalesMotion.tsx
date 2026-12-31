@@ -71,10 +71,13 @@ export function SectionCard({
 export function AnimatedNumber({
   value,
   from = 0,
+  isReady = true,
   format,
 }: {
   value: number;
   from?: number;
+  /** 늦게 등장하는 카드 안에서 숫자가 먼저 움직이지 않도록 시작을 미룰 때 false */
+  isReady?: boolean;
   format: (value: number) => string;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -85,7 +88,7 @@ export function AnimatedNumber({
   const [displayed, setDisplayed] = useState(from);
 
   useEffect(() => {
-    if (!isInView || prefersReducedMotion) return;
+    if (!isInView || !isReady || prefersReducedMotion) return;
     const controls = animate(latestRef.current, value, {
       duration: COUNT_DURATION_SECONDS,
       ease: EASE_OUT,
@@ -97,7 +100,7 @@ export function AnimatedNumber({
       onComplete: () => setDisplayed(value),
     });
     return () => controls.stop();
-  }, [isInView, prefersReducedMotion, value]);
+  }, [isInView, isReady, prefersReducedMotion, value]);
 
   return (
     <span ref={ref}>

@@ -1,19 +1,64 @@
-import { motion } from "framer-motion";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { motion, useInView, type Variants } from "framer-motion";
 import { RECOMMENDED_PROCEDURE_LABEL } from "@/types/debtRelief";
-import { AnimatedNumber, RISE_VARIANTS, SectionCard } from "./FieldSalesMotion";
+import { AnimatedNumber, SectionCard } from "./FieldSalesMotion";
+import FieldSalesReferenceNotice from "./FieldSalesReferenceNotice";
 import FieldSalesSectionTitle from "./FieldSalesSectionTitle";
 import { formatExactDebtWon } from "./fieldSalesMetrics";
-import { SECTION_COPY } from "./fieldSalesSummary";
+import { REFERENCE_NOTICE, SECTION_COPY } from "./fieldSalesSummary";
 import { buildCaseFacts, SUCCESS_CASES, type SuccessCase } from "./successCases";
 
-function CaseCard({ item }: { item: SuccessCase }) {
+const CASE_INTERVAL_MS = 280;
+
+const CASE_VARIANTS: Variants = {
+  hidden: { opacity: 0, y: 48, scale: 0.94 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: {
+      type: "spring",
+      stiffness: 380,
+      damping: 24,
+      opacity: { duration: 0.2, ease: "easeOut" },
+    },
+  },
+};
+
+/** 화면에 들어온 카드가 등장할 차례인지. 여러 장이 함께 들어와도 앞 카드와 간격을 두고 한 장씩 등장한다. */
+function useCaseEntrance(nextEntranceRef: RefObject<number>) {
+  const ref = useRef<HTMLLIElement>(null);
+  const isInView = useInView(ref, { once: true, amount: 0.4 });
+  const [isShown, setIsShown] = useState(false);
+
+  useEffect(() => {
+    if (!isInView) return;
+    const now = performance.now();
+    const entranceAt = Math.max(now, nextEntranceRef.current);
+    nextEntranceRef.current = entranceAt + CASE_INTERVAL_MS;
+    const timer = window.setTimeout(() => setIsShown(true), entranceAt - now);
+    return () => window.clearTimeout(timer);
+  }, [isInView, nextEntranceRef]);
+
+  return { ref, isShown };
+}
+
+function CaseCard({
+  item,
+  nextEntranceRef,
+}: {
+  item: SuccessCase;
+  /** 다음 카드가 등장할 수 있는 시각. 카드끼리 함께 쓴다. */
+  nextEntranceRef: RefObject<number>;
+}) {
   const { debtBeforeWon, debtAfterWon } = item;
+  const { ref, isShown } = useCaseEntrance(nextEntranceRef);
   return (
     <motion.li
-      variants={RISE_VARIANTS}
+      ref={ref}
+      variants={CASE_VARIANTS}
       initial="hidden"
-      whileInView="visible"
-      viewport={{ once: true, amount: 0.4 }}
+      animate={isShown ? "visible" : "hidden"}
       className="rounded-[20px] bg-background p-6"
     >
       <p className="text-[14px] font-medium leading-5 text-neutral-60">
@@ -24,9 +69,14 @@ function CaseCard({ item }: { item: SuccessCase }) {
         <span className="block text-[18px] font-semibold leading-7">
           빚 {formatExactDebtWon(debtBeforeWon)}이
         </span>
-        <span className="block text-[20px] font-semibold leading-[46px]">
+        <span className="block whitespace-nowrap text-[20px] font-semibold leading-[46px]">
           <span className="text-[36px] font-bold tracking-[-0.04em] text-secondary-60 dark:text-secondary-20">
-            <AnimatedNumber value={debtAfterWon} from={debtBeforeWon} format={formatExactDebtWon} />
+            <AnimatedNumber
+              value={debtAfterWon}
+              from={debtBeforeWon}
+              isReady={isShown}
+              format={formatExactDebtWon}
+            />
           </span>
           으로
         </span>
@@ -50,6 +100,7 @@ function CaseCard({ item }: { item: SuccessCase }) {
 }
 
 export default function FieldSalesSuccessCases() {
+  const nextEntranceRef = useRef(0);
   return (
     <SectionCard>
       <FieldSalesSectionTitle {...SECTION_COPY.successCases} />
@@ -57,10 +108,15 @@ export default function FieldSalesSuccessCases() {
       <div className="@container mt-6">
         <ul className="grid gap-3 @min-[780px]:grid-cols-3 @min-[780px]:gap-4">
           {SUCCESS_CASES.map((item) => (
-            <CaseCard key={`${item.person}-${item.debtBeforeWon}`} item={item} />
+            <CaseCard
+              key={`${item.person}-${item.debtBeforeWon}`}
+              item={item}
+              nextEntranceRef={nextEntranceRef}
+            />
           ))}
         </ul>
       </div>
+      <FieldSalesReferenceNotice>{REFERENCE_NOTICE.successCases}</FieldSalesReferenceNotice>
     </SectionCard>
   );
 }
