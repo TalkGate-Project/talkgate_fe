@@ -2,31 +2,14 @@ import { motion } from "framer-motion";
 import { RECOMMENDED_PROCEDURE_LABEL } from "@/types/debtRelief";
 import type { FieldSalesProcedure } from "@/types/analysisFieldSales";
 import { RISE_VARIANTS, SectionCard } from "./FieldSalesMotion";
+import FieldSalesReferenceNotice from "./FieldSalesReferenceNotice";
 import FieldSalesSectionTitle from "./FieldSalesSectionTitle";
-import { buildProcedureFacts, listMainStrengths, SECTION_COPY } from "./fieldSalesSummary";
-
-function CheckIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" className="shrink-0" aria-hidden>
-      <motion.path
-        variants={{
-          hidden: { pathLength: 0 },
-          visible: { pathLength: 1, transition: { duration: 0.45, delay: 0.35 } },
-        }}
-        d="M4.5 10.5L8.5 14.5L15.5 6"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
+import { buildProcedureProfile, REFERENCE_NOTICE, SECTION_COPY } from "./fieldSalesSummary";
 
 function ProcedureFacts({ item }: { item: FieldSalesProcedure }) {
   return (
     <dl className="mt-3 flex flex-col gap-2 md:grid md:grid-cols-3 md:gap-4">
-      {buildProcedureFacts(item).map((fact) => (
+      {buildProcedureProfile(item).map((fact) => (
         <div
           key={fact.label}
           className="flex min-w-0 items-baseline justify-between gap-3 md:flex-col md:items-start md:justify-start md:gap-0.5"
@@ -61,8 +44,6 @@ export default function FieldSalesProcedureComparison({
   const others = procedures.filter((item) => item.procedure !== main.procedure);
   if (others.length === 0) return null;
 
-  const strengths = listMainStrengths(main, others);
-
   return (
     <SectionCard>
       <FieldSalesSectionTitle {...SECTION_COPY.procedures} />
@@ -81,22 +62,6 @@ export default function FieldSalesProcedureComparison({
         />
         <ProcedureHeading item={main} />
         <ProcedureFacts item={main} />
-        {strengths.length > 0 ? (
-          <ul className="mt-5 flex flex-col gap-2 border-t border-neutral-30 pt-4">
-            {strengths.map((strength) => (
-              <motion.li
-                key={strength}
-                variants={RISE_VARIANTS}
-                className="flex items-start gap-2 text-secondary-60 dark:text-secondary-20"
-              >
-                <CheckIcon />
-                <span className="break-keep text-[15px] font-semibold leading-5 text-foreground">
-                  {strength}
-                </span>
-              </motion.li>
-            ))}
-          </ul>
-        ) : null}
       </motion.article>
 
       <ul className="mt-2 px-5 md:px-6">
@@ -111,6 +76,7 @@ export default function FieldSalesProcedureComparison({
           </motion.li>
         ))}
       </ul>
+      <FieldSalesReferenceNotice>{REFERENCE_NOTICE.procedures}</FieldSalesReferenceNotice>
     </SectionCard>
   );
 }

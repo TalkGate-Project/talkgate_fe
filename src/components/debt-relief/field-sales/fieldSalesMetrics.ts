@@ -1,6 +1,5 @@
 import type { AnalysisDebtBreakdown } from "@/types/analysis";
 import { wonToManwon } from "@/components/debt-relief/format";
-import { RECOMMENDED_PROCEDURE_LABEL } from "@/types/debtRelief";
 import type {
   AnalysisFieldSales,
   FieldSalesProcedure,
@@ -99,41 +98,4 @@ export function buildDebtSlices(analysis: {
     color: DEBT_COLORS[index],
     ratio: item.amountWon / wholeWon,
   }));
-}
-
-/**
- * 메인 절차가 다른 절차보다 실제로 나은 점만 문장으로 만든다.
- * 고객에게 보여주는 문구이므로 수치로 앞서지 않는 항목은 만들지 않는다.
- */
-export function describeStrengths(
-  main: FieldSalesProcedure,
-  others: FieldSalesProcedure[]
-): string[] {
-  if (!hasRepaymentPlan(main)) return [];
-  // 채무가 바뀌기 전과 후에 계산한 계획은 기준 원금이 달라 서로 비교할 수 없다.
-  const othersWithPlan = others
-    .filter(hasRepaymentPlan)
-    .filter((item) => item.repayment.isOutdated === main.repayment.isOutdated);
-  if (othersWithPlan.length === 0) return [];
-
-  const strengths: string[] = [];
-  const findBest = (isBetter: (a: FieldSalesRepayment, b: FieldSalesRepayment) => boolean) =>
-    othersWithPlan.reduce((best, item) => (isBetter(item.repayment, best.repayment) ? item : best));
-
-  const lowestMonthly = findBest((a, b) => a.monthlyPayment < b.monthlyPayment);
-  const monthlyGap = lowestMonthly.repayment.monthlyPayment - main.repayment.monthlyPayment;
-  if (monthlyGap > 0) {
-    strengths.push(
-      `${RECOMMENDED_PROCEDURE_LABEL[lowestMonthly.procedure]}보다 매달 ${formatMonthlyWon(monthlyGap)} 적게 내요`
-    );
-  }
-
-  const shortestPeriod = findBest((a, b) => a.periodMonths < b.periodMonths);
-  const periodGap = shortestPeriod.repayment.periodMonths - main.repayment.periodMonths;
-  if (periodGap > 0) {
-    strengths.push(
-      `${RECOMMENDED_PROCEDURE_LABEL[shortestPeriod.procedure]}보다 ${periodGap}개월 빨리 끝나요`
-    );
-  }
-  return strengths;
 }

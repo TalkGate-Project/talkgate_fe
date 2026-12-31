@@ -36,6 +36,12 @@ export function formatBalance(won: number): string {
   return won < 5_000 ? "0원" : formatExactDebtWon(won);
 }
 
+/** 라벨에서 단위("만원"·"원")만 작게 보여주기 위해 금액과 끝 단위를 나눈다. */
+export function splitBalanceUnit(text: string): { amount: string; unit: string } {
+  const unit = text.match(/[^\d]+$/)?.[0] ?? "";
+  return { amount: text.slice(0, text.length - unit.length), unit };
+}
+
 export type TimeMark = { month: number; label: string };
 
 export function listTimeMarks(months: number): TimeMark[] {

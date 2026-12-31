@@ -12,7 +12,6 @@ import type {
   FieldSalesRepayment,
 } from "@/types/analysisFieldSales";
 import {
-  describeStrengths,
   formatExactDebtWon,
   formatMonthlyWon,
   hasRepaymentPlan,
@@ -26,6 +25,15 @@ export type FactRow = { label: string; value: string };
 
 export const ESTIMATE_DISCLAIMER =
   "입력한 정보로 계산한 예상치예요. 실제 결과는 신용회복위원회 심사, 채권자 동의, 법원 결정에 따라 달라질 수 있어요.";
+
+/** 카드마다 맨 아래에 작게 적는 참고용 안내 */
+export const REFERENCE_NOTICE = {
+  hero: "위 내용은 참고용 자료이며, 개인회생·신용회복 등의 결과를 확정하는 것이 아니에요.",
+  procedures: "위 비교는 참고용이며, 실제 신청 자격은 심사 결과에 따라 달라질 수 있어요.",
+  plans: "위 금액은 참고용 계산이며, 실제 납부 금액과 기간은 확정된 것이 아니에요.",
+  successCases: "위 내용은 참고용 예시이며, 같은 결과를 보장하지 않아요.",
+  guide: "위 절차와 기간은 참고용이며, 법원이나 신용회복위원회의 진행 상황에 따라 달라질 수 있어요.",
+};
 
 export const OUTDATED_PLAN_NOTICE =
   "채무가 바뀌기 전 금액으로 계산한 결과예요. 다시 계산하면 달라질 수 있어요.";
@@ -43,7 +51,7 @@ export function buildHeroSummary(main: FieldSalesProcedure): HeroSummary {
   if (hasRepaymentPlan(main)) {
     const { monthlyPayment, periodMonths, totalPayment } = main.repayment;
     return {
-      caption: `${procedureLabel} 예상 월 변제액`,
+      caption: "채무조정 예상 월 변제액",
       headline: formatMonthlyWon(monthlyPayment),
       facts: [
         { label: "변제 기간", value: `${periodMonths}개월` },
@@ -56,7 +64,7 @@ export function buildHeroSummary(main: FieldSalesProcedure): HeroSummary {
   if (summaryRows) {
     return { caption: "진행 절차", headline: procedureLabel, facts: summaryRows };
   }
-  return { caption: `${procedureLabel} 예상 월 변제액`, headline: "산정 불가", facts: [] };
+  return { caption: "채무조정 예상 월 변제액", headline: "산정 불가", facts: [] };
 }
 
 /** 그래프에 적는 감면액. detail은 이자를 합쳤을 때의 내역 */
@@ -105,7 +113,7 @@ export function buildJourneySummary(
     interest?.isEstimated ? `감면 이자는 ${describeTerm(periodMonths)} 분할 상환 기준` : null,
   ].filter((note) => note !== null);
   return {
-    caption: `${RECOMMENDED_PROCEDURE_LABEL[main.procedure]} 예상 계획`,
+    caption: "채무조정 예상 계획",
     endLabel: describeCompletion(periodMonths),
     facts: [
       ...(expectedExemption > 0
@@ -119,18 +127,6 @@ export function buildJourneySummary(
   };
 }
 
-const CREDIT_RECOVERY_TRAIT = "법원이 아닌 신용회복위원회에서 진행해요";
-
-/** 분석 결과와 무관하게 제도 자체에 해당하는 특징 */
-const PROCEDURE_TRAITS: Partial<Record<FieldSalesProcedure["procedure"], string[]>> = {
-  personal_workout: [
-    CREDIT_RECOVERY_TRAIT,
-    "신청하면 다음 날부터 협약 금융회사의 추심이 멈춰요",
-  ],
-  pre_workout: [CREDIT_RECOVERY_TRAIT],
-  speedy_debt_adjustment: [CREDIT_RECOVERY_TRAIT],
-};
-
 export function buildProcedureFacts(item: FieldSalesProcedure): FactRow[] {
   if (hasRepaymentPlan(item)) {
     return [
@@ -142,11 +138,67 @@ export function buildProcedureFacts(item: FieldSalesProcedure): FactRow[] {
   return BUCKET_SUMMARY[item.procedure]?.rows ?? [{ label: "월 변제액", value: "산정 불가" }];
 }
 
-export function listMainStrengths(
-  main: FieldSalesProcedure,
-  others: FieldSalesProcedure[]
+type ProcedureProfile = { agency: string; target: string; method: string };
+
+/** 분석 결과와 무관한 제도 소개. 절차 비교에는 고객별 금액·기간·감면액을 넣지 않는다. */
+const PROCEDURE_PROFILE: Record<FieldSalesProcedure["procedure"], ProcedureProfile> = {
+  individual_rehabilitation: {
+    agency: "법원",
+    target: "꾸준한 소득이 있는 분",
+    method: "소득에 맞춰 나눠 갚기",
+  },
+  bankruptcy: {
+    agency: "법원",
+    target: "소득·재산으로 갚기 어려운 분",
+    method: "재산 정리 후 면책 심사",
+  },
+  fresh_start_fund: {
+    agency: "한국자산관리공사",
+    target: "사업을 하거나 했던 분",
+    method: "금리·상환 조건 조정",
+  },
+  speedy_debt_adjustment: {
+    agency: "신용회복위원회",
+    target: "연체 전이거나 짧은 분",
+    method: "이자율·상환 일정 조정",
+  },
+  pre_workout: {
+    agency: "신용회복위원회",
+    target: "연체 초기인 분",
+    method: "이자율·상환 일정 조정",
+  },
+  personal_workout: {
+    agency: "신용회복위원회",
+    target: "연체가 길어진 분",
+    method: "채무 조정 후 나눠 갚기",
+  },
+};
+
+/** 첫 카드 제목 아래에서 번갈아 보여주는 문장. 항상 전환되도록 모든 고객에게 있는 값으로만 만든다. */
+export function buildHeroSentences(
+  { totalDebt }: Pick<AnalysisFieldSales, "totalDebt">,
+  { procedure }: FieldSalesProcedure,
+  repayment: FieldSalesRepayment | null
 ): string[] {
-  return [...describeStrengths(main, others), ...(PROCEDURE_TRAITS[main.procedure] ?? [])];
+  if (repayment) {
+    return [
+      `채무 ${formatExactDebtWon(repayment.principal)}을 기준으로 계산했어요`,
+      `${repayment.periodMonths}개월 동안 나눠 갚는 계획이에요`,
+    ];
+  }
+  return [
+    `총 채무 ${formatExactDebtWon(totalDebt)}을 기준으로 살펴봤어요`,
+    `${PROCEDURE_PROFILE[procedure].agency}에서 진행하는 절차예요`,
+  ];
+}
+
+export function buildProcedureProfile({ procedure }: FieldSalesProcedure): FactRow[] {
+  const { agency, target, method } = PROCEDURE_PROFILE[procedure];
+  return [
+    { label: "진행 기관", value: agency },
+    { label: "대상", value: target },
+    { label: "진행 방식", value: method },
+  ];
 }
 
 /** 고객마다 달라지지 않는 섹션의 제목 */

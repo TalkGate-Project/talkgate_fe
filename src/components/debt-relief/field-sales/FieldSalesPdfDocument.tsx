@@ -13,6 +13,7 @@ import {
   Text,
   View,
 } from "@react-pdf/renderer";
+import type { ComponentProps, ReactNode } from "react";
 import { PRETENDARD_PDF_FONT_FAMILY } from "@/components/debt-relief/result/AnalysisPdfDocument";
 import {
   RECOMMENDED_PROCEDURE_LABEL,
@@ -30,6 +31,7 @@ import {
   formatBalance,
   getAdjustedName,
   listTimeMarks,
+  splitBalanceUnit,
   UNADJUSTED_NAME,
 } from "./fieldSalesJourney";
 import {
@@ -51,9 +53,9 @@ import {
   buildMonthlyComparison,
   buildPlanRows,
   buildPlanTotal,
-  buildProcedureFacts,
+  buildProcedureProfile,
   ESTIMATE_DISCLAIMER,
-  listMainStrengths,
+  REFERENCE_NOTICE,
   SECTION_COPY,
   type DebtChange,
   type FactRow,
@@ -68,6 +70,8 @@ import {
   type PlanTerms,
 } from "./planComparison";
 import { buildCaseFacts, SUCCESS_CASES, type SuccessCase } from "./successCases";
+
+type PanelCell = { key: string; content: ReactNode };
 
 const colors = {
   ink: "#171717",
@@ -90,8 +94,13 @@ const lineHeight = 1.5;
 
 const PAGE_WIDTH = 595.28;
 const PAGE_MARGIN = 26;
-const CARD_PADDING = 18;
+const CARD_PADDING = 16;
 const CARD_GAP = 8;
+/**
+ * react-pdf는 카드가 쪽에 들어가도 marginBottom까지 들어가지 않으면 통째로 다음 쪽으로 넘긴다.
+ * 간격은 잘려도 되므로 minPresenceAhead에 음수를 주어 계산에서 뺀다.
+ */
+const IGNORE_CARD_GAP = -CARD_GAP;
 const CONTENT_WIDTH = PAGE_WIDTH - PAGE_MARGIN * 2 - CARD_PADDING * 2;
 const CHART = { width: CONTENT_WIDTH, height: 126 };
 /** 0원 높이에 놓이는 점이 잘리지 않도록 그림 아래로 더 두는 자리 */
@@ -99,21 +108,28 @@ const CHART_BLEED = 8;
 /** 감면 글자가 차지하는 높이 */
 const REDUCTION_HEIGHT = { withDetail: 38, withoutDetail: 27 };
 /** 점 중심부터 금액 라벨 위쪽 끝까지의 거리 */
-const PILL_OFFSET = { before: 46, after: 50 };
-const PILL_HEIGHT = 37;
-const PILL_PADDING = 11;
+const PILL_OFFSET = { before: 50, after: 54 };
+const PILL_HEIGHT = 41;
+const PILL_PADDING = 10;
 const DONUT_SIZE = 98;
 const DONUT_STROKE = 8.5;
 const DONUT_RADIUS = (DONUT_SIZE - DONUT_STROKE) / 2;
 const DONUT_GAP_RATIO = 0.006;
-const BAR = { width: 46, height: 70, radius: 8 };
+const BAR = { width: 46, height: 56, radius: 8 };
 const TIME_MARK_WIDTH = 60;
+/** 카드가 쪽 사이에서 끊긴 자리에 두는 위아래 여백 */
+const CUT_PADDING = 12;
+/** 앞 단계와의 간격. 단계 사이에서 쪽이 나뉘어도 양쪽에 여백이 남도록 나눠 갖는다. */
+const STEP_GAP = { above: 10, below: 6 };
+const STEP_LINE_GAP = 3;
+const PANEL_PADDING = 14;
+const PANEL_OVERLAP = 0.5;
 
 const styles = StyleSheet.create({
   page: {
-    paddingTop: 26,
+    paddingTop: 22,
     paddingHorizontal: PAGE_MARGIN,
-    paddingBottom: 34,
+    paddingBottom: 30,
     backgroundColor: colors.canvas,
     color: colors.ink,
     fontFamily: PRETENDARD_PDF_FONT_FAMILY,
@@ -125,6 +141,17 @@ const styles = StyleSheet.create({
     padding: CARD_PADDING,
     marginBottom: CARD_GAP,
   },
+  /** 쪽이 끝나면 조각 사이에서 끊기는 카드. 마지막 조각만 넘어가고 아래 여백이 남는 일이 없도록 위아래 여백은 조각이 갖는다. */
+  flowCard: {
+    backgroundColor: colors.card,
+    borderRadius: 14,
+    paddingHorizontal: CARD_PADDING,
+    marginBottom: CARD_GAP,
+  },
+  flowBody: { marginTop: -CUT_PADDING },
+  cutPadding: { height: CUT_PADDING },
+  firstPiece: { paddingTop: CARD_PADDING },
+  lastPiece: { paddingBottom: CARD_PADDING },
   row: { flexDirection: "row" },
   fill: { flex: 1 },
   caption: { fontSize: 9.5, lineHeight, color: colors.muted },
@@ -140,7 +167,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   accentText: { color: colors.accent },
-  chart: { width: CHART.width, height: CHART.height, marginTop: 36 },
+  chart: { width: CHART.width, height: CHART.height, marginTop: 42 },
   layer: { position: "absolute", top: 0, left: 0 },
   dropLabel: { position: "absolute", alignItems: "flex-end" },
   dropCaption: { fontSize: 8.5, lineHeight: 1.25, color: colors.muted },
@@ -154,15 +181,30 @@ const styles = StyleSheet.create({
   pillColumn: { position: "absolute" },
   pill: {
     height: PILL_HEIGHT,
-    alignItems: "flex-end",
-    justifyContent: "center",
+    minWidth: 102,
+    justifyContent: "space-between",
     borderRadius: 10,
     paddingHorizontal: PILL_PADDING,
+    paddingVertical: 6,
   },
   pillBefore: { backgroundColor: colors.card, borderWidth: 0.8, borderColor: colors.line },
   pillAfter: { backgroundColor: colors.accent },
-  pillLabel: { fontSize: 8, lineHeight: 1.2, color: colors.muted, marginBottom: 1.5 },
-  pillAmount: { fontSize: 13, lineHeight: 1.2, fontWeight: 600, letterSpacing: -0.4 },
+  pillHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  pillTitle: { fontSize: 8, lineHeight: 1.2, color: colors.muted },
+  pillTag: {
+    borderRadius: 3,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    backgroundColor: colors.line,
+  },
+  pillTagText: { fontSize: 7.5, lineHeight: 1.2, fontWeight: 600, color: colors.body },
+  pillAmount: { fontSize: 15.5, lineHeight: 1.1, fontWeight: 600, letterSpacing: -0.5 },
+  pillUnit: { fontSize: 10, letterSpacing: -0.2 },
   timeline: { height: 20, marginTop: 9 },
   timeMark: {
     position: "absolute",
@@ -185,8 +227,8 @@ const styles = StyleSheet.create({
   timeEndText: { fontSize: 8.5, lineHeight: 1.2, color: "#ffffff" },
   heroFacts: {
     flexDirection: "row",
-    marginTop: 13,
-    paddingTop: 12,
+    marginTop: 10,
+    paddingTop: 10,
     borderTopWidth: 0.8,
     borderTopColor: colors.line,
   },
@@ -199,20 +241,21 @@ const styles = StyleSheet.create({
   donut: { width: DONUT_SIZE, height: DONUT_SIZE },
   donutCenter: { justifyContent: "center", alignItems: "center" },
   donutTotal: { fontSize: 11.5, lineHeight: 1.4, fontWeight: 600, letterSpacing: -0.4 },
-  slice: { flexDirection: "row", alignItems: "center", paddingVertical: 3 },
+  slice: { flexDirection: "row", alignItems: "center", paddingVertical: 1.5 },
   sliceDot: { width: 6, height: 6, borderRadius: 3, marginRight: 7 },
   sliceLabel: { fontSize: 9.5, lineHeight, color: colors.body },
   slicePercent: { fontSize: 8.5, lineHeight, color: colors.muted, marginLeft: 6 },
-  sliceAmount: { flex: 1, fontSize: 11, lineHeight, fontWeight: 600, textAlign: "right" },
-  debtFacts: { marginTop: 10, paddingTop: 12, borderTopWidth: 0.8, borderTopColor: colors.line },
+  sliceAmount: { flex: 1, fontSize: 10.5, lineHeight: 1.35, fontWeight: 600, textAlign: "right" },
+  debtFacts: { marginTop: 9, paddingTop: 9, borderTopWidth: 0.8, borderTopColor: colors.line },
 
-  halves: { flexDirection: "row", gap: CARD_GAP },
+  halves: { flexDirection: "row", gap: CARD_GAP, marginBottom: CARD_GAP },
+  half: { flex: 1, marginBottom: 0 },
   bars: { flexDirection: "row", justifyContent: "center", marginTop: 12 },
   barColumn: { width: 100, alignItems: "center" },
   barAmount: { fontSize: 11, lineHeight, fontWeight: 600, letterSpacing: -0.2, marginBottom: 4 },
   barLabel: { fontSize: 8.5, lineHeight, color: colors.muted, marginTop: 6 },
-  panel: { backgroundColor: colors.canvas, borderRadius: 11, padding: 14 },
-  amountPanel: { flexGrow: 1, flexShrink: 0, justifyContent: "center", marginTop: 12, paddingVertical: 11 },
+  panel: { backgroundColor: colors.canvas, borderRadius: 11, padding: PANEL_PADDING },
+  amountPanel: { flexGrow: 1, flexShrink: 0, justifyContent: "center", marginTop: 12, paddingVertical: 8 },
   listRow: { flexDirection: "row", justifyContent: "space-between", gap: 8, paddingVertical: 3 },
   listLabel: { fontSize: 9, lineHeight, color: colors.muted },
   listValue: { flex: 1, fontSize: 10, lineHeight, fontWeight: 600, textAlign: "right" },
@@ -229,23 +272,36 @@ const styles = StyleSheet.create({
 
   mainProcedure: { marginTop: 12, borderWidth: 1.4, borderColor: colors.accent },
   procedureName: { fontSize: 11, lineHeight, fontWeight: 600, marginBottom: 4 },
-  otherProcedure: { paddingHorizontal: 14, paddingTop: 12 },
-  otherProcedureDivided: { marginTop: 12, borderTopWidth: 0.8, borderTopColor: colors.line },
-  strengths: {
-    marginTop: 10,
-    paddingTop: 9,
-    gap: 4,
-    borderTopWidth: 0.8,
-    borderTopColor: colors.dashed,
-  },
-  strength: { flexDirection: "row", alignItems: "center", gap: 5 },
-  strengthText: { flex: 1, fontSize: 9, lineHeight, fontWeight: 600 },
+  otherProcedure: { paddingHorizontal: 14, paddingVertical: 12 },
+  /** 들여 쓴 절차 안에 있어도 카드 왼쪽 끝에 맞춘다. */
+  otherProcedureNotice: { marginHorizontal: -14, marginTop: 12 },
+  otherProcedureDivided: { borderTopWidth: 0.8, borderTopColor: colors.line },
 
-  plans: { flexDirection: "row", gap: CARD_GAP, marginTop: 12 },
+  panels: { marginTop: 12 },
+  panelRow: { flexDirection: "row", gap: CARD_GAP },
+  /** 위아래로 맞닿은 배경 사이에 실금이 보이지 않도록 살짝 겹친다. */
+  panelRowJoined: { marginTop: -PANEL_OVERLAP },
+  panelCell: {
+    flex: 1,
+    backgroundColor: colors.canvas,
+    paddingHorizontal: PANEL_PADDING,
+    paddingTop: 5,
+    paddingBottom: 4,
+  },
+  panelCellTop: {
+    borderTopLeftRadius: 11,
+    borderTopRightRadius: 11,
+    paddingTop: PANEL_PADDING,
+  },
+  panelCellBottom: {
+    borderBottomLeftRadius: 11,
+    borderBottomRightRadius: 11,
+    paddingBottom: PANEL_PADDING,
+  },
   planName: { fontSize: 9, lineHeight, fontWeight: 600, color: colors.accent },
   planMonthly: { fontSize: 18, lineHeight: 1.4, fontWeight: 600, letterSpacing: -0.5 },
   planMonthlyUnit: { fontSize: 11, lineHeight: 1.4, fontWeight: 600, marginBottom: 2.4 },
-  planTotal: { backgroundColor: colors.card, borderRadius: 9, padding: 11, marginTop: 9 },
+  planTotal: { backgroundColor: colors.card, borderRadius: 9, padding: 11 },
   planTotalResult: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -265,7 +321,7 @@ const styles = StyleSheet.create({
   },
   planBars: { flexDirection: "row", gap: 1.5, height: 7, marginTop: 11 },
   planBar: { height: 7, borderRadius: 2.5 },
-  legends: { flexDirection: "row", gap: 10, marginTop: 6, marginBottom: 9 },
+  legends: { flexDirection: "row", gap: 10, marginTop: 6 },
   legend: { flexDirection: "row", alignItems: "center" },
   legendDot: { width: 5, height: 5, borderRadius: 2.5, marginRight: 4 },
 
@@ -279,7 +335,6 @@ const styles = StyleSheet.create({
     color: colors.accent,
   },
   caseSuffix: { fontSize: 10.5, lineHeight, fontWeight: 600, marginBottom: 2 },
-  caseFacts: { marginTop: 8 },
 
   step: { flexDirection: "row", gap: 10 },
   stepRail: { width: 19, alignItems: "center" },
@@ -297,8 +352,8 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     textAlign: "center",
   },
-  stepLine: { flex: 1, width: 1.2, marginVertical: 3, backgroundColor: colors.accentSoft },
-  stepBody: { flex: 1, paddingBottom: 14 },
+  stepLine: { width: 1.2, backgroundColor: colors.accentSoft },
+  stepLineAbove: { height: STEP_GAP.above - STEP_LINE_GAP, marginBottom: STEP_LINE_GAP },
   stepTitle: { fontSize: 10.5, lineHeight, fontWeight: 600 },
   stepPeriod: { fontSize: 8.5, lineHeight, color: colors.muted, marginBottom: 3 },
   stepText: { fontSize: 9, lineHeight, color: colors.body },
@@ -321,12 +376,25 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: PAGE_MARGIN,
     right: PAGE_MARGIN,
-    bottom: 18,
+    bottom: 14,
     color: colors.muted,
     fontSize: 7.5,
     textAlign: "center",
   },
 });
+
+/**
+ * 카드에서 첫 조각 다음에 오는 조각들. 쪽마다 반복되는 여백을 맨 위에 두되 첫 쪽에서는 음수 marginTop으로 지운다.
+ * react-pdf는 이어지는 쪽에서 marginTop을 없애므로 끊긴 자리에만 여백이 생긴다.
+ */
+function FlowBody({ children }: { children: ReactNode }) {
+  return (
+    <View style={styles.flowBody}>
+      <View fixed style={styles.cutPadding} />
+      {children}
+    </View>
+  );
+}
 
 function FactColumns({ facts }: { facts: FactRow[] }) {
   return (
@@ -387,16 +455,23 @@ function BalancePill({
   isAdjusted?: boolean;
   marginBottom?: number;
 }) {
+  const { amount, unit } = splitBalanceUnit(formatBalance(won));
+  const textColor = isAdjusted ? { color: "#ffffff" } : {};
   return (
     <View
       style={[styles.pill, isAdjusted ? styles.pillAfter : styles.pillBefore, { marginBottom }]}
     >
-      <Text style={[styles.pillLabel, isAdjusted ? { color: "#d6e2fd" } : {}]}>
-        <Text style={{ fontWeight: 600, color: isAdjusted ? "#ffffff" : colors.ink }}>{name}</Text>{" "}
-        {BALANCE_TITLE}
-      </Text>
-      <Text style={[styles.pillAmount, isAdjusted ? { color: "#ffffff" } : {}]}>
-        {formatBalance(won)}
+      <View style={styles.pillHeader}>
+        <Text style={[styles.pillTitle, isAdjusted ? { color: "#d6e2fd" } : {}]}>
+          {BALANCE_TITLE}
+        </Text>
+        <View style={[styles.pillTag, isAdjusted ? { backgroundColor: "#ffffff" } : {}]}>
+          <Text style={[styles.pillTagText, isAdjusted ? styles.accentText : {}]}>{name}</Text>
+        </View>
+      </View>
+      <Text style={[styles.pillAmount, textColor]}>
+        {amount}
+        <Text style={styles.pillUnit}>{unit}</Text>
       </Text>
     </View>
   );
@@ -555,8 +630,8 @@ function JourneyCard({
     projection,
   );
   return (
-    <View style={styles.card} wrap={false}>
-      <Text style={styles.caption}>
+    <View style={styles.card} wrap={false} minPresenceAhead={IGNORE_CARD_GAP}>
+      <Text style={styles.sectionName}>
         {analysis.customerName}님의 {caption}
       </Text>
       <Text style={styles.headline}>
@@ -565,7 +640,8 @@ function JourneyCard({
       </Text>
       <JourneyChart projection={projection} reduction={reduction} />
       <HeroFacts facts={facts} />
-      {note ? <Text style={styles.note}>{note}</Text> : null}
+      {/* 갚을 금액 카드까지 1쪽에 들어가도록 두 안내를 한 줄에 잇는다. */}
+      <Text style={styles.note}>{note ? `${note} · ${REFERENCE_NOTICE.hero}` : REFERENCE_NOTICE.hero}</Text>
     </View>
   );
 }
@@ -580,8 +656,8 @@ function ProcedureCard({
 }) {
   const { caption, headline, facts } = buildHeroSummary(main);
   return (
-    <View style={styles.card} wrap={false}>
-      <Text style={styles.caption}>
+    <View style={styles.card} wrap={false} minPresenceAhead={IGNORE_CARD_GAP}>
+      <Text style={styles.sectionName}>
         {analysis.customerName}님의 {caption}
       </Text>
       <Text style={styles.headline}>{headline}</Text>
@@ -592,6 +668,7 @@ function ProcedureCard({
           </View>
         </View>
       ) : null}
+      <Text style={styles.note}>{REFERENCE_NOTICE.hero}</Text>
     </View>
   );
 }
@@ -643,7 +720,7 @@ function DebtDonut({ slices, totalWon }: { slices: DebtSlice[]; totalWon: number
 function CurrentDebtCard({ analysis }: { analysis: AnalysisFieldSales }) {
   const slices = buildDebtSlices(analysis);
   return (
-    <View style={styles.card} wrap={false}>
+    <View style={styles.card} wrap={false} minPresenceAhead={IGNORE_CARD_GAP}>
       <SectionTitle {...buildDebtTitle(analysis)} />
       <View style={styles.debtBody}>
         <DebtDonut slices={slices} totalWon={analysis.totalDebt} />
@@ -735,14 +812,14 @@ function MonthlyChangeCard({
   const { beforeWon } = comparison;
   const scale = { beforeWon, scaleWon: Math.max(beforeWon, monthlyPaymentWon) };
   return (
-    <View style={[styles.card, styles.fill]}>
+    <View style={[styles.card, styles.half]}>
       <SectionTitle name={comparison.caption} headline={comparison.headline} />
       <View style={styles.bars}>
         <ComparisonBar {...scale} label={comparison.beforeLabel} won={beforeWon} isAfter={false} />
         <ComparisonBar {...scale} label="조정 후" won={monthlyPaymentWon} isAfter />
       </View>
       {comparison.basis ? (
-        <Text style={[styles.note, { marginTop: "auto", paddingTop: 10 }]}>{comparison.basis}</Text>
+        <Text style={[styles.note, { marginTop: "auto", paddingTop: 8 }]}>{comparison.basis}</Text>
       ) : null}
     </View>
   );
@@ -750,7 +827,7 @@ function MonthlyChangeCard({
 
 function DebtChangeCard({ change }: { change: DebtChange }) {
   return (
-    <View style={[styles.card, styles.fill]}>
+    <View style={[styles.card, styles.half]}>
       <SectionTitle name="갚을 금액" headline={change.headline} />
       <View style={[styles.panel, styles.amountPanel]}>
         <ListRows rows={change.beforeRows} />
@@ -779,48 +856,64 @@ function ProcedureComparisonCard({
   main: FieldSalesProcedure;
   others: FieldSalesProcedure[];
 }) {
-  const strengths = listMainStrengths(main, others);
   return (
-    <View style={styles.card} wrap={false}>
-      <SectionTitle {...SECTION_COPY.procedures} />
-      <View style={[styles.panel, styles.mainProcedure]}>
-        <Text style={styles.procedureName}>{RECOMMENDED_PROCEDURE_LABEL[main.procedure]}</Text>
-        <FactColumns facts={buildProcedureFacts(main)} />
-        {strengths.length > 0 ? (
-          <View style={styles.strengths}>
-            {strengths.map((strength) => (
-              <View key={strength} style={styles.strength}>
-                <Svg viewBox="0 0 20 20" style={{ width: 11, height: 11 }}>
-                  <Path
-                    d="M4.5 10.5L8.5 14.5L15.5 6"
-                    fill="none"
-                    stroke={colors.accent}
-                    strokeWidth={2.2}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </Svg>
-                <Text style={styles.strengthText}>{strength}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
+    <View style={styles.flowCard} minPresenceAhead={IGNORE_CARD_GAP}>
+      <View style={styles.firstPiece} wrap={false}>
+        <SectionTitle {...SECTION_COPY.procedures} />
+        <View style={[styles.panel, styles.mainProcedure]}>
+          <Text style={styles.procedureName}>{RECOMMENDED_PROCEDURE_LABEL[main.procedure]}</Text>
+          <FactColumns facts={buildProcedureProfile(main)} />
+        </View>
       </View>
-      {others.map((item, index) => (
+      <FlowBody>
+        {others.map((item, index) => (
+          <View
+            key={item.procedure}
+            style={[
+              styles.otherProcedure,
+              index > 0 ? styles.otherProcedureDivided : {},
+              index === others.length - 1 ? styles.lastPiece : {},
+            ]}
+            wrap={false}
+          >
+            <Text style={styles.procedureName}>{RECOMMENDED_PROCEDURE_LABEL[item.procedure]}</Text>
+            <FactColumns facts={buildProcedureProfile(item)} />
+            {index === others.length - 1 ? (
+              <Text style={[styles.note, styles.otherProcedureNotice]}>
+                {REFERENCE_NOTICE.procedures}
+              </Text>
+            ) : null}
+          </View>
+        ))}
+      </FlowBody>
+    </View>
+  );
+}
+
+/**
+ * 나란히 놓인 패널들을 같은 높이에서 자른 한 줄. 패널을 세로로 통째로 두면 react-pdf가
+ * 패널마다 다른 자리에서 끊으므로, 줄 단위로 쌓아 모든 패널이 같은 줄에서 끊기게 한다.
+ */
+function PanelRow({ position, cells }: { position: "top" | "middle" | "bottom"; cells: PanelCell[] }) {
+  return (
+    <View style={[styles.panelRow, position === "top" ? {} : styles.panelRowJoined]} wrap={false}>
+      {cells.map((cell) => (
         <View
-          key={item.procedure}
-          style={[styles.otherProcedure, index > 0 ? styles.otherProcedureDivided : {}]}
-          wrap={false}
+          key={cell.key}
+          style={[
+            styles.panelCell,
+            position === "top" ? styles.panelCellTop : {},
+            position === "bottom" ? styles.panelCellBottom : {},
+          ]}
         >
-          <Text style={styles.procedureName}>{RECOMMENDED_PROCEDURE_LABEL[item.procedure]}</Text>
-          <FactColumns facts={buildProcedureFacts(item)} />
+          {cell.content}
         </View>
       ))}
     </View>
   );
 }
 
-function PlanPanel({
+function PlanOverview({
   planKey,
   defaultBalanceWon,
   terms,
@@ -835,10 +928,9 @@ function PlanPanel({
     { label: "개인회생", months: terms.rehabilitationMonths, color: colors.dashed },
     { label: "신복위", months: terms.repaymentMonths, color: colors.accent },
   ].filter((period) => period.months > 0);
-  const total = buildPlanTotal(terms, defaultBalanceWon);
   const { monthlyWon } = calculatePlan(terms, defaultBalanceWon);
   return (
-    <View style={[styles.panel, styles.fill]}>
+    <View>
       <Text style={styles.planName}>플랜 {planKey}</Text>
       <View style={[styles.row, { alignItems: "flex-end", gap: 4 }]}>
         <Text style={styles.planMonthlyUnit}>월</Text>
@@ -871,13 +963,18 @@ function PlanPanel({
           </View>
         ))}
       </View>
-      <ListRows rows={buildPlanRows(terms)} />
-      <View style={styles.planTotal}>
-        <ListRows rows={total.rows} />
-        <View style={styles.planTotalResult}>
-          <Text style={styles.planTotalLabel}>{total.label}</Text>
-          <Text style={styles.planTotalValue}>{total.value}</Text>
-        </View>
+    </View>
+  );
+}
+
+function PlanTotal({ terms, defaultBalanceWon }: { terms: PlanTerms; defaultBalanceWon: number }) {
+  const total = buildPlanTotal(terms, defaultBalanceWon);
+  return (
+    <View style={styles.planTotal}>
+      <ListRows rows={total.rows} />
+      <View style={styles.planTotalResult}>
+        <Text style={styles.planTotalLabel}>{total.label}</Text>
+        <Text style={styles.planTotalValue}>{total.value}</Text>
       </View>
     </View>
   );
@@ -894,26 +991,52 @@ function PlanComparisonCard({
     ...PLAN_KEYS.map((planKey) => calculatePlan(planTerms[planKey], defaultBalanceWon).totalMonths),
   );
   return (
-    <View style={styles.card} wrap={false}>
-      <SectionTitle {...SECTION_COPY.plans} />
-      <View style={styles.plans}>
-        {PLAN_KEYS.map((planKey) => (
-          <PlanPanel
-            key={planKey}
-            planKey={planKey}
-            defaultBalanceWon={defaultBalanceWon}
-            terms={planTerms[planKey]}
-            longestMonths={longestMonths}
+    <View style={styles.flowCard} minPresenceAhead={IGNORE_CARD_GAP}>
+      <View style={styles.firstPiece} wrap={false}>
+        <SectionTitle {...SECTION_COPY.plans} />
+        <View style={styles.panels}>
+          <PanelRow
+            position="top"
+            cells={PLAN_KEYS.map((planKey) => ({
+              key: planKey,
+              content: (
+                <PlanOverview
+                  planKey={planKey}
+                  defaultBalanceWon={defaultBalanceWon}
+                  terms={planTerms[planKey]}
+                  longestMonths={longestMonths}
+                />
+              ),
+            }))}
           />
-        ))}
+        </View>
       </View>
+      <FlowBody>
+        <PanelRow
+          position="middle"
+          cells={PLAN_KEYS.map((planKey) => ({
+            key: planKey,
+            content: <ListRows rows={buildPlanRows(planTerms[planKey])} />,
+          }))}
+        />
+        <View style={styles.lastPiece} wrap={false}>
+          <PanelRow
+            position="bottom"
+            cells={PLAN_KEYS.map((planKey) => ({
+              key: planKey,
+              content: <PlanTotal terms={planTerms[planKey]} defaultBalanceWon={defaultBalanceWon} />,
+            }))}
+          />
+          <Text style={styles.note}>{REFERENCE_NOTICE.plans}</Text>
+        </View>
+      </FlowBody>
     </View>
   );
 }
 
-function CasePanel({ item }: { item: SuccessCase }) {
+function CaseResult({ item }: { item: SuccessCase }) {
   return (
-    <View style={[styles.panel, styles.fill]}>
+    <View>
       <Text style={styles.factLabel}>
         {item.person} · {RECOMMENDED_PROCEDURE_LABEL[item.procedure]}
       </Text>
@@ -922,79 +1045,147 @@ function CasePanel({ item }: { item: SuccessCase }) {
         <Text style={styles.caseAfter}>{formatExactDebtWon(item.debtAfterWon)}</Text>
         <Text style={styles.caseSuffix}>으로</Text>
       </View>
-      <View style={styles.caseFacts}>
-        <ListRows rows={buildCaseFacts(item)} />
-      </View>
     </View>
   );
 }
 
 function SuccessCasesCard() {
+  const toKey = (item: SuccessCase) => `${item.person}-${item.debtBeforeWon}`;
   return (
-    <View style={styles.card} wrap={false}>
-      <SectionTitle {...SECTION_COPY.successCases} />
-      <View style={styles.plans}>
-        {SUCCESS_CASES.map((item) => (
-          <CasePanel key={`${item.person}-${item.debtBeforeWon}`} item={item} />
-        ))}
+    <View style={styles.flowCard} minPresenceAhead={IGNORE_CARD_GAP}>
+      <View style={styles.firstPiece} wrap={false}>
+        <SectionTitle {...SECTION_COPY.successCases} />
+        <View style={styles.panels}>
+          <PanelRow
+            position="top"
+            cells={SUCCESS_CASES.map((item) => ({
+              key: toKey(item),
+              content: <CaseResult item={item} />,
+            }))}
+          />
+        </View>
       </View>
+      <FlowBody>
+        <View style={styles.lastPiece} wrap={false}>
+          <PanelRow
+            position="bottom"
+            cells={SUCCESS_CASES.map((item) => ({
+              key: toKey(item),
+              content: <ListRows rows={buildCaseFacts(item)} />,
+            }))}
+          />
+          <Text style={styles.note}>{REFERENCE_NOTICE.successCases}</Text>
+        </View>
+      </FlowBody>
     </View>
   );
 }
 
-function GuideStep({ step, isLast }: { step: ProcedureStep; isLast: boolean }) {
+/** 단계 하나를 이루는 줄. 왼쪽 세로선은 줄마다 이어 그려, 쪽이 나뉘어도 다음 단계까지 이어져 보인다. */
+function GuideRow({
+  stepNumber,
+  isFirstStep,
+  isLastStep,
+  isEndOfStep,
+  children,
+}: {
+  /** 단계의 첫 줄에만 있다. */
+  stepNumber?: number;
+  isFirstStep: boolean;
+  isLastStep: boolean;
+  isEndOfStep: boolean;
+  children: ReactNode;
+}) {
+  const isHeader = stepNumber !== undefined;
+  const hasLineAbove = isHeader && !isFirstStep;
+  const isLastRow = isLastStep && isEndOfStep;
   return (
-    <View style={styles.step} wrap={false}>
+    <View style={styles.step} wrap={false} minPresenceAhead={isLastRow ? 0 : CUT_PADDING}>
       <View style={styles.stepRail}>
-        <View style={styles.stepNumber}>
-          <Text style={styles.stepNumberText}>{step.step}</Text>
-        </View>
-        {isLast ? null : <View style={styles.stepLine} />}
-      </View>
-      <View style={[styles.stepBody, isLast ? { paddingBottom: 0 } : {}]}>
-        <Text style={styles.stepTitle}>{step.title}</Text>
-        {step.period ? <Text style={styles.stepPeriod}>{step.period}</Text> : null}
-        {step.detail ? <Text style={styles.stepText}>{step.detail}</Text> : null}
-        {(step.checklist ?? []).map((item) => (
-          <Text key={item} style={styles.stepText}>
-            · {item}
-          </Text>
-        ))}
-        {step.note ? (
-          <View style={styles.stepNote}>
-            <Text style={styles.stepText}>{step.note}</Text>
+        {hasLineAbove ? <View style={[styles.stepLine, styles.stepLineAbove]} /> : null}
+        {isHeader ? (
+          <View style={styles.stepNumber}>
+            <Text style={styles.stepNumberText}>{stepNumber}</Text>
           </View>
         ) : null}
+        {isLastStep ? null : (
+          <View style={[styles.stepLine, styles.fill, isHeader ? { marginTop: STEP_LINE_GAP } : {}]} />
+        )}
+      </View>
+      <View
+        style={[
+          styles.fill,
+          hasLineAbove ? { paddingTop: STEP_GAP.above } : {},
+          isEndOfStep && !isLastRow ? { paddingBottom: STEP_GAP.below } : {},
+        ]}
+      >
+        {children}
       </View>
     </View>
   );
 }
 
-function GuideCard({
-  procedureLabel,
-  guide,
-  startsOnNewPage,
-}: {
-  procedureLabel: string;
-  guide: ProcedureGuide;
-  startsOnNewPage: boolean;
-}) {
-  const [firstStep, ...remainingSteps] = guide.steps;
+function buildStepRows(
+  step: ProcedureStep,
+  isFirstStep: boolean,
+  isLastStep: boolean,
+): ComponentProps<typeof GuideRow>[] {
+  const header = (
+    <View>
+      <Text style={styles.stepTitle}>{step.title}</Text>
+      {step.period ? <Text style={styles.stepPeriod}>{step.period}</Text> : null}
+      {step.detail ? <Text style={styles.stepText}>{step.detail}</Text> : null}
+    </View>
+  );
+  const note = step.note ? (
+    <View style={styles.stepNote}>
+      <Text style={styles.stepText}>{step.note}</Text>
+    </View>
+  ) : null;
+  const contents = [
+    header,
+    ...(step.checklist ?? []).map((item) => (
+      <Text key={item} style={styles.stepText}>
+        · {item}
+      </Text>
+    )),
+    ...(note ? [note] : []),
+  ];
+  return contents.map((children, index) => ({
+    stepNumber: index === 0 ? step.step : undefined,
+    isFirstStep,
+    isLastStep,
+    isEndOfStep: index === contents.length - 1,
+    children,
+  }));
+}
+
+function GuideCard({ procedureLabel, guide }: { procedureLabel: string; guide: ProcedureGuide }) {
+  const lastIndex = guide.steps.length - 1;
+  const [firstRow, ...remainingRows] = guide.steps.flatMap((step, index) =>
+    buildStepRows(step, index === 0, index === lastIndex),
+  );
+  const lastRow = remainingRows.pop();
   return (
-    <View style={[styles.card, { paddingTop: 0 }]} break={startsOnNewPage}>
-      {/* 단계가 많아 다음 쪽으로 넘어가도 위쪽 여백이 생기도록 여백을 쪽마다 반복한다. */}
-      <View fixed style={{ height: CARD_PADDING }} />
-      {/* 제목만 페이지 끝에 남지 않도록 첫 단계와 한 덩어리로 묶는다. */}
-      <View wrap={false}>
+    <View style={styles.flowCard} minPresenceAhead={IGNORE_CARD_GAP}>
+      {/* 제목만 쪽 끝에 남지 않도록 첫 줄과 한 덩어리로 묶는다. */}
+      <View style={styles.firstPiece} wrap={false}>
         <SectionTitle {...buildGuideTitle(procedureLabel, guide.totalSteps)} />
         <Text style={[styles.caption, { marginBottom: 14 }]}>
           {guide.totalPeriodHint ? `예상 기간 · ${guide.totalPeriodHint}` : ""}
         </Text>
-        <GuideStep step={firstStep} isLast={remainingSteps.length === 0} />
+        <GuideRow {...firstRow} />
       </View>
-      {remainingSteps.map((step, index) => (
-        <GuideStep key={step.step} step={step} isLast={index === remainingSteps.length - 1} />
-      ))}
+      <FlowBody>
+        {remainingRows.map((row, index) => (
+          <GuideRow key={index} {...row} />
+        ))}
+        {/* 안내 문구만 다음 쪽으로 넘어가지 않도록 마지막 줄과 한 덩어리로 묶는다. */}
+        <View style={styles.lastPiece} wrap={false}>
+          {lastRow ? <GuideRow {...lastRow} /> : null}
+          <Text style={styles.note}>{REFERENCE_NOTICE.guide}</Text>
+        </View>
+      </FlowBody>
     </View>
   );
 }
@@ -1015,8 +1206,6 @@ export default function FieldSalesPdfDocument({
   const monthlyComparison = repayment ? buildMonthlyComparison(analysis, repayment) : null;
   const others = analysis.procedures.filter((item) => item.procedure !== main.procedure);
   const hasPlans = analysis.unsecuredDebt > 0;
-  // 절차 비교와 플랜 비교가 한 쪽을 채우면 성공사례가 다음 쪽으로 밀리므로, 그 아래에 절차 안내를 이어 붙인다.
-  const isCasesOnNewPage = repayment !== null && others.length > 0 && hasPlans;
 
   return (
     <Document title={`${analysis.customerName}님 채무조정 상담`} language="ko-KR">
@@ -1028,7 +1217,7 @@ export default function FieldSalesPdfDocument({
         )}
         <CurrentDebtCard analysis={analysis} />
         {repayment ? (
-          <View style={styles.halves} wrap={false}>
+          <View style={styles.halves} wrap={false} minPresenceAhead={IGNORE_CARD_GAP}>
             {monthlyComparison ? (
               <MonthlyChangeCard
                 comparison={monthlyComparison}
@@ -1050,7 +1239,6 @@ export default function FieldSalesPdfDocument({
           <GuideCard
             procedureLabel={RECOMMENDED_PROCEDURE_LABEL[main.procedure]}
             guide={guide}
-            startsOnNewPage={!isCasesOnNewPage}
           />
         ) : null}
         <Text style={styles.disclaimer}>{ESTIMATE_DISCLAIMER}</Text>

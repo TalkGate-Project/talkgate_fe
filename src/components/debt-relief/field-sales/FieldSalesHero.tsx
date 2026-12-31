@@ -3,7 +3,9 @@ import type { AnalysisFieldSales, FieldSalesProcedure } from "@/types/analysisFi
 import { useHeroVisibility } from "./FieldSalesMotion";
 import { hasRepaymentPlan } from "./fieldSalesMetrics";
 import FieldSalesJourneyHero from "./FieldSalesJourneyHero";
-import { buildHeroSummary } from "./fieldSalesSummary";
+import FieldSalesReferenceNotice from "./FieldSalesReferenceNotice";
+import FieldSalesRotatingText from "./FieldSalesRotatingText";
+import { buildHeroSentences, buildHeroSummary, REFERENCE_NOTICE } from "./fieldSalesSummary";
 
 /** 변제 계획이 없는 절차(파산 등)는 그래프로 그릴 금액이 없어 절차와 결과만 보여준다. */
 function ProcedureContent({
@@ -16,12 +18,16 @@ function ProcedureContent({
   const { caption, headline, facts } = buildHeroSummary(main);
   return (
     <>
-      <p className="break-keep text-[15px] font-medium leading-6 text-neutral-60 md:text-[17px] md:leading-7">
+      <p className="break-keep text-[15px] font-semibold leading-6 text-secondary-60 dark:text-secondary-20">
         {analysis.customerName}님의 {caption}
       </p>
       <h2 className="mt-1 whitespace-nowrap text-[36px] font-extrabold leading-[1.3] tracking-[-0.04em] md:text-[56px]">
         {headline}
       </h2>
+      <FieldSalesRotatingText
+        sentences={buildHeroSentences(analysis, main, null)}
+        className="mt-2 break-keep text-[17px] font-medium leading-7 text-neutral-70 md:text-[21px] md:leading-8"
+      />
       {facts.length > 0 ? (
         <dl className="mt-6 grid gap-3 border-t border-neutral-30 pt-5 md:mt-8 md:grid-cols-3">
           {facts.map((fact) => (
@@ -39,6 +45,7 @@ function ProcedureContent({
           ))}
         </dl>
       ) : null}
+      <FieldSalesReferenceNotice>{REFERENCE_NOTICE.hero}</FieldSalesReferenceNotice>
     </>
   );
 }

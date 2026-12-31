@@ -4,8 +4,9 @@ import type { ProcedureGuideMap } from "@/hooks/useFieldSales";
 import { RECOMMENDED_PROCEDURE_LABEL, RECOMMENDED_PROCEDURE_ORDER } from "@/types/debtRelief";
 import type { ProcedureStep, RecommendedProcedure } from "@/types/debtRelief";
 import { SectionCard } from "./FieldSalesMotion";
+import FieldSalesReferenceNotice from "./FieldSalesReferenceNotice";
 import FieldSalesSectionTitle from "./FieldSalesSectionTitle";
-import { buildGuideTitle } from "./fieldSalesSummary";
+import { buildGuideTitle, REFERENCE_NOTICE } from "./fieldSalesSummary";
 
 function StepDetails({
   step,
@@ -167,6 +168,7 @@ export default function FieldSalesProcedureGuide({
         ))}
       </div>
       </div>
+      <FieldSalesReferenceNotice className="mt-3">{REFERENCE_NOTICE.guide}</FieldSalesReferenceNotice>
     </SectionCard>
   );
 }

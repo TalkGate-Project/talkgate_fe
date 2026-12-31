@@ -4,8 +4,15 @@ import FieldSalesAdjustButton from "./FieldSalesAdjustButton";
 import { AnimatedNumber, FILL_VARIANTS, RISE_VARIANTS, SectionCard } from "./FieldSalesMotion";
 import FieldSalesPlanEditModal from "./FieldSalesPlanEditModal";
 import { formatMonthlyWon } from "./fieldSalesMetrics";
+import FieldSalesReferenceNotice from "./FieldSalesReferenceNotice";
 import FieldSalesSectionTitle from "./FieldSalesSectionTitle";
-import { buildPlanRows, buildPlanTotal, SECTION_COPY, type FactRow } from "./fieldSalesSummary";
+import {
+  buildPlanRows,
+  buildPlanTotal,
+  REFERENCE_NOTICE,
+  SECTION_COPY,
+  type FactRow,
+} from "./fieldSalesSummary";
 import {
   calculatePlan,
   loadPlanTerms,
@@ -157,6 +164,7 @@ export default function FieldSalesPlanComparison({
           />
         ))}
       </div>
+      <FieldSalesReferenceNotice>{REFERENCE_NOTICE.plans}</FieldSalesReferenceNotice>
 
       {isEditing ? (
         <FieldSalesPlanEditModal

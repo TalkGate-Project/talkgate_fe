@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent } from "react";
 import { animate, motion, useReducedMotion, type AnimationPlaybackControls } from "framer-motion";
 import type {
   AnalysisFieldSales,
@@ -13,19 +13,27 @@ import {
   formatBalance,
   getAdjustedName,
   listTimeMarks,
+  splitBalanceUnit,
   START_X,
   type TimeMark,
   UNADJUSTED_NAME,
 } from "./fieldSalesJourney";
 import { formatMonthlyWon } from "./fieldSalesMetrics";
 import { buildDebtProjection, readBalance, type DebtProjection } from "./fieldSalesProjection";
-import { buildJourneySummary, type ReductionLabel } from "./fieldSalesSummary";
+import FieldSalesReferenceNotice from "./FieldSalesReferenceNotice";
+import FieldSalesRotatingText from "./FieldSalesRotatingText";
+import {
+  buildHeroSentences,
+  buildJourneySummary,
+  REFERENCE_NOTICE,
+  type ReductionLabel,
+} from "./fieldSalesSummary";
 
 const DROP_SECONDS = 1;
 const SWEEP_SECONDS = 3;
 const GLIDE_SECONDS = 0.7;
-/** 터치한 뒤 다시 재생 버튼을 보여주는 시간 */
-const TOUCH_REPLAY_MS = 2500;
+/** 재생이 끝나거나 그래프를 터치한 뒤 다시 재생 버튼을 보여주는 시간 */
+const REPLAY_HINT_MS = 2500;
 /** 조정한 쪽 점이 이보다 아래(%)에 있으면 금액 라벨을 점 위에, 아니면 점 아래에 붙인다 */
 const LABEL_FLIP_Y = 68;
 /** 점 중심에서 금액 라벨까지의 거리(px). 조정한 쪽은 손잡이가 커서 더 띄운다. */
@@ -47,6 +55,7 @@ function useJourney(months: number) {
   const [month, setMonth] = useState(0);
   const [isPlayed, setIsPlayed] = useState(false);
   const [replayCount, setReplayCount] = useState(0);
+  const [endedCount, setEndedCount] = useState(0);
   const playbackRef = useRef<AnimationPlaybackControls | null>(null);
 
   useEffect(() => {
@@ -68,6 +77,7 @@ function useJourney(months: number) {
           onComplete: () => {
             setMonth(months);
             setIsPlayed(true);
+            setEndedCount((count) => count + 1);
           },
         });
       },
@@ -104,6 +114,8 @@ function useJourney(months: number) {
     drop: isStatic ? 1 : drop,
     month: shownMonth,
     isPlayed: isStatic || isPlayed,
+    /** 재생이 끝까지 간 횟수 */
+    endedCount,
     selectMonth,
     glideToMonth,
     replay: prefersReducedMotion ? null : () => setReplayCount((count) => count + 1),
@@ -112,10 +124,10 @@ function useJourney(months: number) {
 
 /** 금액은 크게, 끝의 단위("만원"·"원")는 작게 보여준다. */
 function BalanceAmount({ text }: { text: string }) {
-  const unit = text.match(/[^\d]+$/)?.[0] ?? "";
+  const { amount, unit } = splitBalanceUnit(text);
   return (
     <>
-      {text.slice(0, text.length - unit.length)}
+      {amount}
       <span className="ml-0.5 text-[14px] font-semibold tracking-[-0.02em] md:text-[16px]">{unit}</span>
     </>
   );
@@ -212,27 +224,36 @@ function DragHandle({ x, y, isFinished }: { x: number; y: number; isFinished: bo
   );
 }
 
-/** 그래프에 마우스를 올리거나 터치하면 가운데에 나타나는 다시 재생 버튼. 손잡이를 끄는 동안에는 숨긴다. */
-function ReplayButton({ isShown, onClick }: { isShown: boolean; onClick: () => void }) {
+function ReplayIcon({ className }: { className: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden>
+      <path
+        d="M3.5 12a8.5 8.5 0 1 0 2.9-6.4L3.5 8.2M3.5 3.6v4.6h4.6"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/**
+ * 그래프 가운데의 다시 재생 버튼. 재생이 끝난 직후와 마우스를 올리거나 터치했을 때만 보이고, 손잡이를 끄는 동안에는 숨긴다.
+ * 좁은 화면에서는 금액을 가리므로 제목 옆의 버튼이 대신한다.
+ */
+function ReplayOverlayButton({ isShown, onClick }: { isShown: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label="그래프 다시 재생"
       title="다시 재생"
-      className={`absolute left-1/2 top-1/2 grid size-12 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-white text-secondary-60 shadow-[0_0_0_1px_rgb(15_23_42/0.05),0_6px_20px_rgb(29_79_215/0.25)] transition-opacity duration-200 focus-visible:opacity-100 group-hover/chart:pointer-events-auto group-hover/chart:opacity-100 group-has-[input:active]/chart:pointer-events-none group-has-[input:active]/chart:opacity-0 md:size-14 ${
+      className={`absolute left-1/2 top-1/2 hidden size-14 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-foreground text-card shadow-[0_6px_20px_rgb(15_23_42/0.22)] transition-opacity duration-200 focus-visible:opacity-100 group-hover/chart:pointer-events-auto group-hover/chart:opacity-100 group-has-[input:active]/chart:pointer-events-none group-has-[input:active]/chart:opacity-0 md:grid ${
         isShown ? "opacity-100" : "pointer-events-none opacity-0"
       }`}
     >
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden>
-        <path
-          d="M5 12A7 7 0 1 0 7.6 6.55M7.8 3V7H11.8"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <ReplayIcon className="size-7" />
     </button>
   );
 }
@@ -243,6 +264,7 @@ function JourneyChart({
   drop,
   month,
   isPlayed,
+  endedCount,
   onSelect,
   onReplay,
 }: {
@@ -251,19 +273,27 @@ function JourneyChart({
   drop: number;
   month: number;
   isPlayed: boolean;
+  endedCount: number;
   onSelect: (month: number) => void;
   /** 움직임을 줄이도록 설정한 기기에서는 null */
   onReplay: (() => void) | null;
 }) {
-  const [isTouched, setIsTouched] = useState(false);
-  const touchTimerRef = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(touchTimerRef.current), []);
+  const [isReplayShown, setIsReplayShown] = useState(false);
+  const replayTimerRef = useRef<number | undefined>(undefined);
+
+  const showReplayBriefly = useCallback(() => {
+    window.clearTimeout(replayTimerRef.current);
+    setIsReplayShown(true);
+    replayTimerRef.current = window.setTimeout(() => setIsReplayShown(false), REPLAY_HINT_MS);
+  }, []);
+
+  useEffect(() => {
+    if (endedCount > 0) showReplayBriefly();
+  }, [endedCount, showReplayBriefly]);
+  useEffect(() => () => window.clearTimeout(replayTimerRef.current), []);
 
   const showReplayAfterTouch = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== "touch") return;
-    window.clearTimeout(touchTimerRef.current);
-    setIsTouched(true);
-    touchTimerRef.current = window.setTimeout(() => setIsTouched(false), TOUCH_REPLAY_MS);
+    if (event.pointerType === "touch") showReplayBriefly();
   };
 
   const clipId = useId();
@@ -388,9 +418,7 @@ function JourneyChart({
 
       {reduction ? (
         <p
-          className={`absolute -translate-y-1/2 whitespace-nowrap text-right text-[13px] font-medium leading-5 text-neutral-60 md:text-[15px] ${dropLabelTransition} ${
-            isTouched ? "opacity-0" : dropLabelVisibility
-          }`}
+          className={`absolute -translate-y-1/2 whitespace-nowrap text-right text-[13px] font-medium leading-5 text-neutral-60 md:text-[15px] ${dropLabelTransition} ${dropLabelVisibility}`}
           style={{
             right: `calc(${100 - END_X}% + 14px)`,
             // 완료 지점의 두 라벨 사이 한가운데
@@ -464,7 +492,9 @@ function JourneyChart({
         className="absolute inset-y-0 m-0 h-full cursor-ew-resize touch-pan-y opacity-0"
         style={{ left: `${START_X}%`, width: `${END_X - START_X}%` }}
       />
-      {isPlayed && onReplay ? <ReplayButton isShown={isTouched} onClick={onReplay} /> : null}
+      {isPlayed && onReplay ? (
+        <ReplayOverlayButton isShown={isReplayShown} onClick={onReplay} />
+      ) : null}
     </div>
   );
 }
@@ -532,7 +562,7 @@ export default function FieldSalesJourneyHero({
     [analysis, repayment]
   );
   const { months } = projection;
-  const { drop, month, isPlayed, selectMonth, glideToMonth, replay } = useJourney(months);
+  const { drop, month, isPlayed, endedCount, selectMonth, glideToMonth, replay } = useJourney(months);
   const marks = useMemo(() => listTimeMarks(months), [months]);
   const { caption, endLabel, facts, reduction, note } = buildJourneySummary(
     analysis,
@@ -544,7 +574,7 @@ export default function FieldSalesJourneyHero({
   return (
     <>
       <div className="relative">
-        <p className="break-keep pr-12 text-[15px] font-medium leading-6 text-neutral-60 md:text-[17px] md:leading-7">
+        <p className="break-keep pr-12 text-[15px] font-semibold leading-6 text-secondary-60 dark:text-secondary-20">
           {analysis.customerName}님의 {caption}
         </p>
         {onAdjust ? (
@@ -557,17 +587,34 @@ export default function FieldSalesJourneyHero({
           </div>
         ) : null}
       </div>
-      <h2 className="mt-1 text-[28px] font-extrabold leading-[1.3] tracking-[-0.04em] md:text-[44px]">
-        <span className="inline-block whitespace-nowrap">
-          매달 {formatMonthlyWon(repayment.monthlyPayment)}이면
-        </span>{" "}
-        <span className="inline-block whitespace-nowrap">
-          <span className="text-secondary-60 dark:text-secondary-20">
-            {endLabel}
+      <div className="relative mt-1">
+        <h2 className="pr-9 text-[28px] font-extrabold leading-[1.3] tracking-[-0.04em] md:pr-0 md:text-[44px]">
+          <span className="inline-block whitespace-nowrap">
+            매달 {formatMonthlyWon(repayment.monthlyPayment)}이면
+          </span>{" "}
+          <span className="inline-block whitespace-nowrap">
+            <span className="text-secondary-60 dark:text-secondary-20">
+              {endLabel}
+            </span>
+            에 끝나요
           </span>
-          에 끝나요
-        </span>
-      </h2>
+        </h2>
+        {replay ? (
+          // 아주 좁은 화면에서는 제목이 끝까지 차므로 제목 바로 아래로 내린다.
+          <button
+            type="button"
+            onClick={replay}
+            aria-label="그래프 처음부터 재생"
+            className="absolute bottom-0 right-0 grid size-9 cursor-pointer place-items-center text-neutral-60 active:text-foreground max-[345px]:-bottom-[30px] md:hidden"
+          >
+            <ReplayIcon className="size-[18px]" />
+          </button>
+        ) : null}
+      </div>
+      <FieldSalesRotatingText
+        sentences={buildHeroSentences(analysis, main, repayment)}
+        className="mt-2 break-keep text-[17px] font-medium leading-7 text-neutral-70 max-[345px]:pr-9 md:text-[21px] md:leading-8"
+      />
 
       <div className="mt-16 md:mt-[76px]">
         <JourneyChart
@@ -576,6 +623,7 @@ export default function FieldSalesJourneyHero({
           drop={drop}
           month={month}
           isPlayed={isPlayed}
+          endedCount={endedCount}
           onSelect={selectMonth}
           onReplay={replay}
         />
@@ -610,6 +658,9 @@ export default function FieldSalesJourneyHero({
       {note ? (
         <p className="mt-5 break-keep text-[12px] font-normal leading-5 text-neutral-60">{note}</p>
       ) : null}
+      <FieldSalesReferenceNotice className={note ? "" : "mt-5"}>
+        {REFERENCE_NOTICE.hero}
+      </FieldSalesReferenceNotice>
     </>
   );
 }
